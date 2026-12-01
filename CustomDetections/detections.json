@@ -326,5 +326,49 @@
       "accounts": [ { "upnColumn": "AccountUpn" } ]
     },
     "tactics": [ { "tactic": "CommandAndControl", "techniques": [ "T1219" ] }, { "tactic": "DefenseEvasion", "techniques": [ "T1218.007" ] }, { "tactic": "Persistence", "techniques": [ "T1547.001" ] } ]
+  },
+  {
+    "id": "mdo-24-machine-speed-takeover",
+    "queryFile": "Queries/24-MachineSpeedTakeover.kql",
+    "displayName": "MDO-24 Password spray, login, then machine-speed takeover",
+    "description": "An IP sprayed passwords (10+ users or 30+ failures in 10 minutes), a user then signed in successfully from it, and two or more different takeover actions (inbox rule, app credential, role assignment, OAuth consent, MFA registration, mail access) followed within 15 minutes. This tempo matches AI-driven intrusion kits such as ARTEX. Score rises for published ARTEX/WISP indicators or a known tool user agent.",
+    "severity": "high",
+    "frequency": "PT1H",
+    "recommendedActions": "Revoke the user's sessions and reset the password, remove any new inbox rules, app credentials, role assignments, consents and MFA methods, block the source IP, and check other users who failed sign-ins from the same IP.",
+    "entityMappings": {
+      "accounts": [ { "upnColumn": "AccountUpn", "aadUserIdColumn": "AccountObjectId" } ],
+      "ips": [ { "addressColumn": "IPAddress" } ]
+    },
+    "tactics": [ { "tactic": "CredentialAccess", "techniques": [ "T1110.003" ] }, { "tactic": "InitialAccess", "techniques": [ "T1078.004" ] }, { "tactic": "Persistence", "techniques": [ "T1098" ] } ]
+  },
+  {
+    "id": "mdo-25-prompt-injection-in-inbox",
+    "queryFile": "Queries/25-PromptInjectionMailInInbox.kql",
+    "displayName": "MDO-25 Prompt-injection mail still in the inbox",
+    "description": "Defender for Office 365 Prompt injection protection flagged an inbound message carrying instructions aimed at AI assistants, but the message is still in the recipient's inbox where Copilot or another agent could read it.",
+    "severity": "high",
+    "frequency": "PT1H",
+    "recommendedActions": "Soft-delete the message and similar messages from the sender, check Copilot or agent activity for the recipient since delivery, and if ClickCount > 0 review the user's sign-ins and revoke sessions.",
+    "entityMappings": {
+      "mailboxes": [ { "primaryAddressColumn": "RecipientEmailAddress" } ],
+      "accounts": [ { "aadUserIdColumn": "RecipientObjectId" } ],
+      "mailMessages": [ { "networkMessageIdColumn": "NetworkMessageId", "recipientColumn": "RecipientEmailAddress", "senderColumn": "SenderFromAddress", "subjectColumn": "Subject" } ]
+    },
+    "tactics": [ { "tactic": "InitialAccess", "techniques": [ "T1566" ] } ]
+  },
+  {
+    "id": "mdo-26-service-health-outage-lure",
+    "queryFile": "Queries/26-ServiceHealthOutageLure.kql",
+    "displayName": "MDO-26 Fake Microsoft 365 outage or service-health lure delivered",
+    "description": "Delivered inbound mail impersonates a Microsoft 365 outage or service-health notice from a non-Microsoft domain, or matches published lure domains and URLs from Microsoft Threat Intelligence's November 2026 outage-lure campaign reporting.",
+    "severity": "medium",
+    "frequency": "PT1H",
+    "recommendedActions": "Soft-delete the messages, block the sender domain and lure URLs in the Tenant Allow/Block List, and for recipients who clicked, review sign-ins and revoke sessions.",
+    "entityMappings": {
+      "mailboxes": [ { "primaryAddressColumn": "RecipientEmailAddress" } ],
+      "accounts": [ { "aadUserIdColumn": "RecipientObjectId" } ],
+      "mailMessages": [ { "networkMessageIdColumn": "NetworkMessageId", "recipientColumn": "RecipientEmailAddress", "senderColumn": "SenderFromAddress", "subjectColumn": "Subject" } ]
+    },
+    "tactics": [ { "tactic": "InitialAccess", "techniques": [ "T1566.002" ] } ]
   }
 ]

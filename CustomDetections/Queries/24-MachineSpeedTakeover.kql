@@ -1,0 +1,62 @@
+// MDO-24 | Password-spray burst, successful login, then machine-speed takeover (S12)
+// AI-driven intrusion kits such as ARTEX (Microsoft Threat Intelligence, November 2026) spray
+// passwords, log in, then create inbox rules, add app credentials or roles, consent to apps,
+// register MFA and read mail within minutes. Hits when an IP fails sign-ins for 10+ users or 30+
+// times in 10 minutes, a user then signs in successfully from that IP, and 2+ different takeover
+// actions follow within 15 minutes. Score = distinct actions, +2 when the IP is a published
+// ARTEX/WISP indicator or the sign-in used a known tool user agent. Keep the IOC list current
+// from your threat-intelligence feed.
+// Frequency: every 1 hour (4 hour lookback). Requires EntraIdSignInEvents (Entra ID P2) and
+// Entra ID / Exchange audit events in CloudAppEvents.
+let lookback = 4h;
+let actionWindow = 15m;
+let toolUserAgents = dynamic(["artex-enrich/", "norma/"]);
+let iocIPs = datatable(IPAddress: string, Hint: string)[
+    "91.92.240.238", "MSTIC IOC: ARTEX infrastructure", "85.11.168.45", "MSTIC IOC: ARTEX infrastructure",
+    "178.16.54.129", "MSTIC IOC: ARTEX infrastructure", "31.77.229.35", "MSTIC IOC: ARTEX infrastructure",
+    "85.11.167.52", "MSTIC IOC: ARTEX C2", "199.19.95.66", "MSTIC IOC: WISP infrastructure",
+    "199.19.95.67", "MSTIC IOC: WISP infrastructure", "199.19.95.68", "MSTIC IOC: WISP infrastructure"];
+let signIns = EntraIdSignInEvents
+    | where Timestamp > ago(lookback + 1h);
+let bursts = signIns
+    | where ErrorCode in (50126, 50053, 50055, 50056, 50057, 50034)
+    | summarize FailedUsers = dcount(AccountUpn), Failures = count(), BurstStart = min(Timestamp), BurstEnd = max(Timestamp)
+        by IPAddress, Win = bin(Timestamp, 10m)
+    | where FailedUsers >= 10 or Failures >= 30
+    | summarize BurstStart = min(BurstStart), BurstEnd = max(BurstEnd), FailedUsers = max(FailedUsers), Failures = sum(Failures) by IPAddress;
+let logins = signIns
+    | where ErrorCode == 0 and isnotempty(AccountObjectId)
+    | where IPAddress in ((bursts | distinct IPAddress))
+    | join kind=inner bursts on IPAddress
+    | where Timestamp between (BurstStart .. (BurstEnd + 1h))
+    | summarize LoginTime = min(Timestamp), AccountUpn = take_any(AccountUpn), Country = take_any(Country), UserAgent = take_any(UserAgent)
+        by AccountObjectId, IPAddress, BurstStart, FailedUsers, Failures
+    | extend AccountUpn = tolower(AccountUpn);
+let actions = CloudAppEvents
+    | where Timestamp > ago(lookback)
+    | where isnotempty(AccountObjectId)
+    | extend AT = trim_end(@"\.", ActionType)
+    | extend Action = case(
+        AT in ("New-InboxRule", "Set-InboxRule", "UpdateInboxRules", "Set-Mailbox"), "Inbox/forwarding rule",
+        AT =~ "Add service principal credentials" or AT has "Certificates and secrets", "App credential added",
+        AT in~ ("Add member to role", "Add eligible member to role", "Add app role assignment to service principal"), "Role assignment",
+        AT =~ "Consent to application", "OAuth consent",
+        AT in~ ("User registered security info", "User registered all required security info", "User changed default security info"), "MFA registration",
+        AT == "MailItemsAccessed", "Mail access",
+        "")
+    | where isnotempty(Action)
+    | project ActTime = Timestamp, ReportId, AccountObjectId, Action, Detail = strcat(ActionType, " ", ObjectName);
+logins
+| join kind=inner actions on AccountObjectId
+| where ActTime between (LoginTime .. (LoginTime + actionWindow))
+| summarize arg_max(ActTime, ReportId), FirstAction = min(ActTime), Actions = make_set(Action), Details = make_set(Detail, 10), Steps = dcount(Action)
+    by AccountObjectId, AccountUpn, IPAddress, Country, UserAgent, LoginTime, BurstStart, FailedUsers, Failures
+| where Steps >= 2
+| join kind=leftouter iocIPs on IPAddress
+| extend ToolUserAgent = UserAgent has_any (toolUserAgents)
+| extend Score = Steps + 2 * toint(isnotempty(Hint) or ToolUserAgent),
+    MinutesBurstToLogin = datetime_diff('minute', LoginTime, BurstStart),
+    MinutesLoginToLastAction = datetime_diff('minute', ActTime, LoginTime)
+| project Timestamp = ActTime, ReportId, AccountUpn, AccountObjectId, IPAddress, Country, Score, Steps, Actions, Hint,
+    ToolUserAgent, UserAgent, FailedUsers, Failures, BurstStart, LoginTime, FirstAction, MinutesBurstToLogin,
+    MinutesLoginToLastAction, Details

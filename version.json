@@ -1,7 +1,7 @@
 {
   "name": "Phish & Chats",
-  "version": "1.4.0",
-  "released": "2026-11-18",
-  "releaseUrl": "https://github.com/homelabber/Phish-and-Chats/releases/tag/v1.4.0",
-  "summary": "Update checks: an Overview version banner in the workbook and update notices in the scripts."
+  "version": "1.5.0",
+  "released": "2026-11-30",
+  "releaseUrl": "https://github.com/homelabber/Phish-and-Chats/releases/tag/v1.5.0",
+  "summary": "Machine-speed takeovers (ARTEX), prompt-injection mail, outage lures, Teams user reports, TABL blocks and remediation approvers."
 }

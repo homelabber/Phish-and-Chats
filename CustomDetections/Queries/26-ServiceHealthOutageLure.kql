@@ -1,0 +1,29 @@
+// MDO-26 | Fake Microsoft 365 service-health / outage lure delivered
+// Microsoft Threat Intelligence (November 2026) reported phishing that impersonates Microsoft 365
+// outage and service-health notices from non-Microsoft domains, often via SendGrid redirects, to
+// steal credentials. Hits on delivered inbound mail with a fake service-health display name, an
+// outage subject pattern, a known sender domain or a known lure URL. Signals counts the matches; a
+// SendGrid account ID alone adds weight but never triggers a hit.
+// Frequency: every 1 hour (4 hour lookback)
+let lookback = 4h;
+let urls = EmailUrlInfo
+    | where Timestamp > ago(lookback)
+    | where UrlDomain has_any ("reallifeaccounting.com", "outagefixed.sbs", "outagerestored.sbs", "url.newbooker.com") or Url has "162.120.17.69"
+        or (UrlDomain =~ "ct.sendgrid.net" and Url has_any ("u113727626", "u118254266", "u118250677"))
+    | summarize LureUrls = make_set(Url, 5), KnownUrl = countif(UrlDomain !~ "ct.sendgrid.net") > 0 by NetworkMessageId;
+EmailEvents
+| where Timestamp > ago(lookback)
+| where EmailDirection == "Inbound" and DeliveryAction == "Delivered"
+| join kind=leftouter urls on NetworkMessageId
+| extend FakeSender = SenderDisplayName has_any ("Outage Notification", "Service Health")
+        and not(SenderFromDomain matches regex @"(?i)(^|\.)(microsoft|microsoftonline|office365|office|azure)\.com$"),
+    OutageSubject = Subject matches regex @"(?i)^(?:\[external\]\s*|\*external\*\s*)?outage\s*[-–]\s*[a-z0-9]{6}$"
+        or Subject matches regex @"(?i)strengthen\s*[-–]\s*security",
+    KnownDomain = SenderFromDomain in~ ("moments-notice.com", "planetmaison.com", "newbooker.com"),
+    KnownUrl = coalesce(KnownUrl, false)
+| extend SendGridOnly = isnotempty(LureUrls) and not(KnownUrl)
+| where FakeSender or OutageSubject or KnownDomain or KnownUrl
+| extend Signals = toint(FakeSender) + toint(OutageSubject) + toint(KnownDomain) + toint(KnownUrl) + toint(SendGridOnly)
+| project Timestamp, ReportId, NetworkMessageId, RecipientEmailAddress, RecipientObjectId, SenderDisplayName,
+    SenderFromAddress, SenderFromDomain, SenderIPv4, Subject, Signals, FakeSender, OutageSubject, KnownDomain,
+    KnownUrl, SendGridOnly, LureUrls, ThreatTypes, DeliveryLocation, LatestDeliveryLocation

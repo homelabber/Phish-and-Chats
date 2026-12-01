@@ -2,7 +2,7 @@
 
 *MDO email and Teams anomaly detections, because attackers stopped waiting for you to open your inbox.*
 
-This repo has a **Microsoft Sentinel workbook** and a set of **Microsoft Defender XDR custom detections** for the email and Teams attack patterns that Microsoft Threat Intelligence tracks and Microsoft Defender for Office 365 (MDO) surfaces. It covers mail bombing and twelve other patterns, a view of mail flagged by MDO's LLM-based content analysis, multi-step **attack sequences** (for example a risky sign-in followed by a new inbox rule), **Microsoft Teams threats** (malicious chats, external calls, deepfakes) and threats delivered because of **allow-list overrides**.
+This repo has a **Microsoft Sentinel workbook** and a set of **Microsoft Defender XDR custom detections** for the email and Teams attack patterns that Microsoft Threat Intelligence tracks and Microsoft Defender for Office 365 (MDO) surfaces. It covers mail bombing and twelve other patterns, a view of mail flagged by MDO's LLM-based content analysis, multi-step **attack sequences** (for example a risky sign-in followed by a new inbox rule), **Microsoft Teams threats** (malicious chats, external calls, deepfakes), threats delivered because of **allow-list overrides**, and newer tricks such as **prompt-injection** mail, **Microsoft 365 outage lures** and **machine-speed account takeovers** by agentic AI tooling like ARTEX.
 
 > Formerly **MDO-Anomalies**. Old GitHub links redirect here. Custom detection ids keep their `MDO-` prefix, so redeploying updates your existing rules instead of creating duplicates.
 
@@ -21,16 +21,16 @@ Detections are built as **custom detections** rather than Sentinel scheduled ana
 | 05 | HTML / SVG smuggling attachments | SVG phishing, HTML-smuggled loaders | ✅ | `MDO-05` (Medium) | T1027.006, T1566.001 |
 | 06 | AiTM phishing click, then sign-in from a new IP | Storm-1167, Tycoon2FA, EvilProxy | ✅ | `MDO-06` (High) | T1557, T1539, T1566.002 |
 | 07 | Device code phishing | Storm-2372 | ✅ | `MDO-07` (High) | T1528, T1566.002 |
-| 08 | BEC / user, domain, and brand impersonation | BEC groups (for example Storm-1152 infrastructure) | ✅ | `MDO-08` (Medium) | T1656, T1566 |
+| 08 | BEC / user, domain, and brand impersonation, plus **Microsoft 365 service-health / outage lures** | BEC groups (for example Storm-1152 infrastructure), high-volume outage-lure campaigns | ✅ | `MDO-08` (Medium), `MDO-26` outage lure (Medium) | T1656, T1566, T1566.002 |
 | 09 | Callback phishing (TOAD) | Luna Moth / Silent Ransom, BazarCall | ✅ | Workbook only | T1566.003 |
 | 10 | Compromised account sending outbound spam/phish | Post-ATO internal phishing | ✅ | `MDO-10` (High) | T1534, T1078.004 |
-| 11 | Malicious mail still in inbox (ZAP missed or failed) | Any | ✅ | `MDO-11` (High) | T1566 |
+| 11 | Malicious mail still in inbox (ZAP missed or failed), with failed and manual remediations by approver | Any | ✅ | `MDO-11` (High) | T1566 |
 | 12 | Inbox or forwarding rule created after phish exposure | BEC / AiTM follow-on | ✅ | `MDO-12` (High) | T1114.003, T1564.008 |
 | 13 | Look-alike and newly seen sender domains | BEC, typosquatting | ✅ | Workbook only | T1583.001 |
-| 14 | Mail flagged by MDO's **LLM content analysis** (intent-based detection) | Novel, well-written lures (often AI-assisted) | ✅ | `MDO-14` (Medium) | T1566 |
-| 15 | **Attack sequences** (S1-S11): risky sign-in, then inbox rule / MFA registration / OAuth consent / mail burst / mass download; rule, then finance mail out; attachment, then execution; phish click, then risky sign-in, then rule; help-desk reset, then new country; external Teams contact, then remote tool, then payload; deepfake call, then account or payment change | Storm-1167 (AiTM/BEC), Octo Tempest, Storm-0501, consent phishing, cross-tenant help-desk impersonation | ✅ | `MDO-S1`, `MDO-S2`, `MDO-S3`, `MDO-S6`, `MDO-S8`, `MDO-S10` (High) | T1564.008, T1114.003, T1556.006, T1528, T1534, T1557, T1219, T1547.001 |
-| 16 | **Teams threats**: malicious external chats not remediated, post-delivery (ZAP) results, Teams URL clicks, external callers by tenant and account type, screen-share activity on external calls, same party chatting and calling, deepfake (synthetic media) detections | Storm-1811, Storm-2410, cross-tenant help-desk impersonation, AI voice/video fraud | ✅ | `MDO-16a` message not remediated (Medium), `MDO-16b` external call then RMM tool (High), `MDO-16c` deepfake in call (High) | T1566.003, T1566.004, T1219, T1656 |
-| 17 | **Allow-list overrides**: phish or malware delivered because an org or user allow overrode the verdict, business-service brand spoofs, overridden threats still in the inbox, Tenant Allow/Block List allow changes | Brand-spoof phishing (DocuSign, Adobe and similar) | ✅ | `MDO-17` (Medium) | T1566, T1562 |
+| 14 | Mail flagged by MDO's **LLM content analysis** (intent-based detection), plus **prompt-injection** mail aimed at AI assistants | Novel, well-written lures (often AI-assisted); hidden instructions targeting Copilot and other agents | ✅ | `MDO-14` (Medium), `MDO-25` prompt injection in inbox (High) | T1566 |
+| 15 | **Attack sequences** (S1-S12): risky sign-in, then inbox rule / MFA registration / OAuth consent / mail burst / mass download; rule, then finance mail out; attachment, then execution; phish click, then risky sign-in, then rule; help-desk reset, then new country; external Teams contact, then remote tool, then payload; deepfake call, then account or payment change; password-spray burst, then login, then machine-speed takeover | Storm-1167 (AiTM/BEC), Octo Tempest, Storm-0501, consent phishing, cross-tenant help-desk impersonation, ARTEX agentic-AI intrusions | ✅ | `MDO-S1`, `MDO-S2`, `MDO-S3`, `MDO-S6`, `MDO-S8`, `MDO-S10`, `MDO-24` (High) | T1564.008, T1114.003, T1556.006, T1528, T1534, T1557, T1219, T1547.001, T1110.003, T1078.004, T1098 |
+| 16 | **Teams threats**: malicious external chats not remediated, post-delivery (ZAP) results, Teams URL clicks, external callers by tenant and account type, screen-share activity on external calls, same party chatting and calling, deepfake (synthetic media) detections, user reports of suspicious messages, calls and meetings | Storm-1811, Storm-2410, cross-tenant help-desk impersonation, AI voice/video fraud | ✅ | `MDO-16a` message not remediated (Medium), `MDO-16b` external call then RMM tool (High), `MDO-16c` deepfake in call (High) | T1566.003, T1566.004, T1219, T1656 |
+| 17 | **Allow-list overrides**: phish or malware delivered because an org or user allow overrode the verdict, business-service brand spoofs, overridden threats still in the inbox, Tenant Allow/Block List allow changes and block entries (including Teams blocks) | Brand-spoof phishing (DocuSign, Adobe and similar) | ✅ | `MDO-17` (Medium) | T1566, T1562 |
 
 Anomalies 09 and 13 are workbook-only. Without message-body content or domain-age data, they produce too many false positives to alert on. Tab 14 shows mail that Microsoft's large language models flagged, and highlights **LLM-only** catches, where no reputation, detonation, or impersonation signal also fired. Those are the best available stand-in for novel or AI-assisted lures. It does *not* prove that an attacker used AI; nothing in the email data can show that. Its detection, `MDO-14`, alerts only when LLM-flagged mail is still in the inbox, and reports whether it was LLM-only and whether the recipient clicked. When the verdict is Phish or Malware it can fire together with `MDO-11`; Defender groups both alerts into one incident.
 
@@ -51,14 +51,21 @@ Single events such as a new inbox rule are noisy. The same event shortly after a
 | S9 | Help-desk style password reset or MFA change -> sign-in from a country not seen in the prior 30 days | 24h | Workbook only |
 | S10 | External Teams chat or call -> remote-access tool -> silent MSI install, Node.js loader from AppData, or EdgeUpdate-named Run key / Startup persistence on the same device | 4h + 4h | `MDO-S10` |
 | S11 | Deepfake detected in a Teams call -> a participant has a risky sign-in, MFA or password change, new inbox rule, or sends finance mail externally | 24h | Workbook only |
+| S12 | Password-spray burst from an IP (10+ users or 30+ failures in 10 minutes) -> successful sign-in from that IP -> 2+ takeover actions (inbox rule, app credential or role, consent, MFA registration, mail access) within 15 minutes. Scored higher for published ARTEX/WISP indicators or tool user agents | 1h + 15m | `MDO-24` |
 
-A "Users hit by more than one sequence" table ranks users who show several chains.
+A "Users hit by more than one sequence" table ranks users who show several chains. A "Threat-actor infrastructure and tool user agents seen in sign-ins" panel lists sign-ins from Entra ID Protection's nation-state IP detections, scripted or tool user agents, and a small seeded ARTEX/WISP indicator list. Keep that list current from your threat-intelligence feed. S12 exists because ARTEX-style agentic tooling does in minutes what used to take hours, so the chain window is minutes, not days.
+
+### Outage lures, prompt injection and remediation approvers (tabs 08, 11 and 14)
+
+- **Tab 08** adds a scored view of Microsoft 365 service-health and outage lures: fake Microsoft senders, outage subjects, links to non-Microsoft domains, and SendGrid-only sending. `MDO-26` alerts on delivered ones.
+- **Tab 11** shows who approved manual remediations, and which ones failed, using the `ApproverUpn` column when your tenant records it.
+- **Tab 14** shows mail MDO flagged as **prompt injection**, which hides instructions for AI assistants in message content. It lists prompt-injection mail that was delivered with no successful removal. `MDO-25` alerts when it is still in the inbox.
 
 ### Teams threats and allow-list overrides (tabs 16 and 17)
 
 Defender for Office 365 now records Teams activity in Advanced Hunting: messages (`MessageEvents`), post-delivery ZAP and admin actions (`MessagePostDeliveryEvents`), URLs (`MessageUrlInfo`), clicks (`UrlClickEvents` with workload Teams), calls (`CallActivityEvents`) and deepfake detections (`SyntheticMediaDetectionEvents`). Tab 16 and `MDO-16a`-`MDO-16c` use them. External callers are identified by account type (consumer, PSTN, Azure Communication Services, unauthenticated) or a tenant different from the recipient's, never by display name: Microsoft reported in Q3 2026 that actors moved from "Help Desk" names to ordinary personal names. Tab 02 now includes external calls too.
 
-Tab 17 follows Microsoft's Q3 2026 email threat report, which found that a large share of delivered phishing got through because of tenant or user allow rules. It uses the `OrgLevelAction`/`UserLevelAction` override columns and excludes phishing simulation and SecOps mailbox policies. In the workbook, earlier steps look back 3 days before the selected time range. `MDO-S1` overlaps `MDO-12` and `MDO-S8` overlaps `MDO-06`/`MDO-12`; Defender correlates them into the same incident.
+Tab 17 follows Microsoft's Q3 2026 email threat report, which found that a large share of delivered phishing got through because of tenant or user allow rules. It uses the `OrgLevelAction`/`UserLevelAction` override columns and excludes phishing simulation and SecOps mailbox policies. Tab 17 also tracks Tenant Allow/Block List block entries, because Teams blocks from user reports and admin submissions now go into the same list. Tab 16 shows Teams user reports of messages, calls and meetings on a best-effort basis: there is no documented table for them yet, so the panel searches the likely tables and shows "no data" when none exist. In the workbook, earlier steps look back 3 days before the selected time range. `MDO-S1` overlaps `MDO-12` and `MDO-S8` overlaps `MDO-06`/`MDO-12`; Defender correlates them into the same incident.
 
 ## Repository layout
 
@@ -85,9 +92,9 @@ CustomDetections/
 | Teams tables (optional): `MessageEvents`, `MessagePostDeliveryEvents`, `MessageUrlInfo`, `CallActivityEvents` | Workbook tabs 02, 15 (S10, S11) and 16, `MDO-02a`, `MDO-16a`, `MDO-16b`, `MDO-S10` |
 | `SyntheticMediaDetectionEvents` (optional, needs an approved deepfake detection engine: Microsoft, GetReal, Pindrop, Reality Defender or Resemble AI) | Workbook tabs 15 (S11) and 16, `MDO-16c` |
 | Microsoft Entra ID connector (`SigninLogs`, `AuditLogs`, `AADUserRiskEvents`) | Workbook tabs 06, 07 and 15 |
-| Entra ID P2 (`EntraIdSignInEvents` in Advanced Hunting, ID Protection risk levels) | `MDO-06`, `MDO-07`, `MDO-S1`, `MDO-S2`, `MDO-S3`, `MDO-S8`, tab 15 |
+| Entra ID P2 (`EntraIdSignInEvents` in Advanced Hunting, ID Protection risk levels) | `MDO-06`, `MDO-07`, `MDO-S1`, `MDO-S2`, `MDO-S3`, `MDO-S8`, `MDO-24`, tab 15 |
 | UEBA (`IdentityInfo`) | Workbook tab 08 display-name match (optional) |
-| Defender for Cloud Apps Microsoft 365 connector (`CloudAppEvents`, including Entra ID audit events) | Tabs 12 and 15, `MDO-12`, `MDO-S1`-`MDO-S8` |
+| Defender for Cloud Apps Microsoft 365 connector (`CloudAppEvents`, including Entra ID audit events) | Tabs 12, 15, 16 and 17, `MDO-12`, `MDO-S1`-`MDO-S8`, `MDO-24` |
 
 Workbook queries that depend on optional tables use `union isfuzzy=true`, so a missing table shows "no data" instead of an error.
 
@@ -215,6 +222,9 @@ If you prefer to do it by hand, open **Defender portal > Hunting > Advanced hunt
 | mdo-16c-deepfake-in-teams-call | High | 1h | Account |
 | mdo-17-threat-delivered-by-allow-override | Medium | 1h | Mailbox, account, email message |
 | mdo-s10-teams-remote-tool-payload | High | 1h | Device, account |
+| mdo-24-machine-speed-takeover | High | 1h | Account, IP |
+| mdo-25-prompt-injection-in-inbox | High | 1h | Mailbox, account, email message |
+| mdo-26-service-health-outage-lure | Medium | 1h | Mailbox, account, email message |
 
 Each query's lookback matches the documented custom-detection window for its frequency: 1h runs look back 4h and 3h runs look back 12h. This allows for ingestion delay. The sequence detections (`MDO-S*`) use the same 4h lookback for the final step and extend it by the chain window for earlier steps.
 
@@ -243,7 +253,9 @@ For hands-off updates, fork the repo and connect your fork to [Microsoft Sentine
 - **Allow overrides (17):** every hit is a reason to narrow the allow that let it through, not to tune the query.
 - **Direct Send (04):** if you have scanners or line-of-business apps that use Direct Send, exclude their IPs. Better still, move them to an authenticated connector and set `Set-OrganizationConfig -RejectDirectSend $true`.
 - **HTML/SVG (05):** consider blocking these types outright with the anti-malware common attachments filter.
-- **Sequences (S1-S10):** exclude break-glass or service accounts, and raise the risk level to high only if medium-risk sign-ins are too noisy. Tune `chainWindow` at the top of each `15-S*.kql` file.
+- **Sequences (S1-S12):** exclude break-glass or service accounts, and raise the risk level to high only if medium-risk sign-ins are too noisy. Tune `chainWindow` at the top of each `15-S*.kql` file.
+- **Machine-speed takeover (24):** raise the spray thresholds (`FailedUsers >= 10 or Failures >= 30`) if a VPN or proxy egress IP trips them, and add your own indicators to `iocIPs` and `toolUserAgents`.
+- **Outage lures (26):** add new lure sender domains to the `KnownDomain` list as campaigns rotate infrastructure. If a monitoring vendor sends legitimate outage notices, exclude its sender domain.
 - **Device code (07):** a Conditional Access *authentication flows* policy that blocks device code flow is the best mitigation.
 
 ## Disclaimer
@@ -261,6 +273,9 @@ This is community content provided as-is, without warranty. Test the queries in 
 - [Cross-tenant help-desk impersonation to data exfiltration](https://www.microsoft.com/en-us/security/blog/2026/04/18/crosstenant-helpdesk-impersonation-data-exfiltration-human-operated-intrusion-playbook/)
 - [Help-desk impersonation and AD CS abuse](https://www.microsoft.com/en-us/security/blog/2026/10/30/help-desk-impersonation-ad-cs-abuse-investigating-esc1-esc8-intrusion-paths/)
 - [Email threat landscape: Q3 2026 trends and insights](https://www.microsoft.com/en-us/security/blog/2026/11/05/email-threat-landscape-q3-2026-trends-and-insights/)
+- [What defenders need to know about ARTEX, the agentic AI framework threat actors abuse](https://www.microsoft.com/en-us/security/blog/2026/11/25/what-defenders-need-to-know-artex-agentic-ai-framework-threat-actors-abuse/)
+- [ARTEX abuse expands as cybercriminals target the financial sector](https://www.microsoft.com/en-us/security/blog/2026/11/06/artex-abuse-expands-as-cybercriminals-target-financial-sector/)
+- [High-volume phishing campaign uses Microsoft 365 outage lures](https://www.microsoft.com/en-us/security/blog/2026/11/16/high-volume-phishing-campaign-uses-microsoft-365-outage-lures-target-multiple-industry-sectors-2/)
 - [What's new in Defender for Office 365](https://learn.microsoft.com/en-us/defender-office-365/defender-for-office-365-whats-new)
 - [CallActivityEvents table](https://learn.microsoft.com/en-us/defender-xdr/advanced-hunting-callactivityevents-table)
 - [SyntheticMediaDetectionEvents table](https://learn.microsoft.com/en-us/defender-xdr/advanced-hunting-synthetic-media-detection-events)

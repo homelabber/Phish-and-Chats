@@ -4,7 +4,7 @@
     {
       "type": 1,
       "content": {
-        "json": "# Phish & Chats: MDO email and Teams anomalies\n<sub>v1.4.0</sub>"
+        "json": "# Phish & Chats: MDO email and Teams anomalies\n<sub>v1.5.0</sub>"
       },
       "name": "title"
     },
@@ -224,7 +224,7 @@
             "type": 3,
             "content": {
               "version": "KqlItem/1.0",
-              "query": "let Installed = \"1.4.0\";\nexternaldata (version: string, released: string, releaseUrl: string, summary: string)\n    [@\"https://raw.githubusercontent.com/homelabber/Phish-and-Chats/main/version.json\"] with (format = \"multijson\")\n| take 1\n| extend UpdateAvailable = parse_version(version) > parse_version(Installed)\n| project Status = iff(UpdateAvailable, strcat(\"\ud83c\udd95 Phish & Chats v\", version, \" is available (released \", released, \"). You are on v\", Installed, \".\"),\n                       strcat(\"\u2705 You are on the latest version (v\", Installed, \").\")),\n          Details = iff(UpdateAvailable, summary, \"\"),\n          Link = iff(UpdateAvailable, releaseUrl, \"https://github.com/homelabber/Phish-and-Chats/releases\")",
+              "query": "let Installed = \"1.5.0\";\nexternaldata (version: string, released: string, releaseUrl: string, summary: string)\n    [@\"https://raw.githubusercontent.com/homelabber/Phish-and-Chats/main/version.json\"] with (format = \"multijson\")\n| take 1\n| extend UpdateAvailable = parse_version(version) > parse_version(Installed)\n| project Status = iff(UpdateAvailable, strcat(\"\ud83c\udd95 Phish & Chats v\", version, \" is available (released \", released, \"). You are on v\", Installed, \".\"),\n                       strcat(\"\u2705 You are on the latest version (v\", Installed, \").\")),\n          Details = iff(UpdateAvailable, summary, \"\"),\n          Link = iff(UpdateAvailable, releaseUrl, \"https://github.com/homelabber/Phish-and-Chats/releases\")",
               "size": 3,
               "title": "Version check",
               "timeContextFromParameter": "TimeRange",
@@ -258,7 +258,7 @@
             "type": 3,
             "content": {
               "version": "KqlItem/1.0",
-              "query": "let Email = EmailEvents\n| where TimeGenerated {TimeRange}\n| summarize arg_max(TimeGenerated, *) by NetworkMessageId, RecipientEmailAddress;\nlet Clicks = UrlClickEvents | where TimeGenerated {TimeRange};\nunion isfuzzy=true\n(Email | where EmailDirection == \"Inbound\" and DetectionMethods has \"Mail bombing\" | summarize Value = dcount(RecipientEmailAddress) | extend Anomaly = \"01 Email bombing\", Unit = \"users targeted\"),\n(Email | join kind=inner (EmailUrlInfo | where TimeGenerated {TimeRange} | where UrlLocation == \"QRCode\" | distinct NetworkMessageId) on NetworkMessageId | summarize Value = dcount(NetworkMessageId) | extend Anomaly = \"03 QR code mail\", Unit = \"messages\"),\n(Email | where EmailDirection == \"Inbound\" and SenderFromDomain =~ RecipientDomain | extend A = parse_json(AuthenticationDetails) | where DetectionMethods has \"Spoof intra-org\" or (isempty(Connectors) and tostring(A.SPF) !~ \"pass\" and tostring(A.DMARC) !in~ (\"pass\", \"bestguesspass\")) | summarize Value = count() | extend Anomaly = \"04 Direct Send / intra-org spoof\", Unit = \"messages\"),\n(EmailAttachmentInfo | where TimeGenerated {TimeRange} | where FileName matches regex @\"(?i)\\.(svgz?|s?html?|xhtml|mhtml?)$\" | summarize Value = dcount(NetworkMessageId) | extend Anomaly = \"05 HTML/SVG attachments\", Unit = \"messages\"),\n(Clicks | where ThreatTypes has \"Phish\" and (ActionType == \"ClickAllowed\" or tostring(IsClickedThrough) in (\"1\", \"true\", \"True\")) | summarize Value = dcount(AccountUpn) | extend Anomaly = \"06 Phish clicks allowed\", Unit = \"users\"),\n(Clicks | where UrlChain has_any (\"microsoft.com/devicelogin\", \"oauth2/deviceauth\") | summarize Value = dcount(AccountUpn) | extend Anomaly = \"07 Device-login URL clicks\", Unit = \"users\"),\n(Email | where EmailDirection == \"Inbound\" and DetectionMethods has \"Impersonation\" | summarize Value = count() | extend Anomaly = \"08 Impersonation\", Unit = \"messages\"),\n(Email | where EmailDirection == \"Inbound\" and ThreatTypes has \"Phish\" and UrlCount == 0 | summarize Value = count() | extend Anomaly = \"09 URL-less phish (callback)\", Unit = \"messages\"),\n(Email | where EmailDirection == \"Outbound\" and (isnotempty(ThreatTypes) or DeliveryAction == \"Blocked\") | summarize Value = dcount(SenderFromAddress) | extend Anomaly = \"10 Outbound flagged senders\", Unit = \"senders\"),\n(EmailPostDeliveryEvents | where TimeGenerated {TimeRange} | where ActionType has \"ZAP\" and ActionResult !~ \"Success\" | summarize Value = count() | extend Anomaly = \"11 Failed ZAP actions\", Unit = \"actions\"),\n(CloudAppEvents | where TimeGenerated {TimeRange} | where ActionType in (\"New-InboxRule\", \"Set-InboxRule\", \"UpdateInboxRules\") | summarize Value = count() | extend Anomaly = \"12 Inbox rule changes\", Unit = \"events\"),\n(Email | where EmailDirection == \"Inbound\" and DetectionMethods has \"LLM content analysis\" | summarize Value = count() | extend Anomaly = \"14 LLM content analysis\", Unit = \"messages\"),\n(MessageEvents | where TimeGenerated {TimeRange} | where isnotempty(ThreatTypes) and tostring(ThreatTypes) !in (\"[]\", \"{}\") and DeliveryAction !~ \"Blocked\" | summarize Value = dcount(TeamsMessageId) | extend Anomaly = \"16 Teams threat messages delivered\", Unit = \"messages\"),\n(Email | where EmailDirection == \"Inbound\" and isnotempty(ThreatTypes) and (OrgLevelAction =~ \"Allow\" or UserLevelAction =~ \"Allow\") and OrgLevelPolicy !in~ (\"Phishing simulation\", \"SecOps mailbox\") | summarize Value = count() | extend Anomaly = \"17 Threats delivered via allow override\", Unit = \"messages\")\n| order by Anomaly asc",
+              "query": "let Email = EmailEvents\n| where TimeGenerated {TimeRange}\n| summarize arg_max(TimeGenerated, *) by NetworkMessageId, RecipientEmailAddress;\nlet OutageUrls = EmailUrlInfo\n| where TimeGenerated {TimeRange}\n| where UrlDomain has_any (\"reallifeaccounting.com\", \"outagefixed.sbs\", \"outagerestored.sbs\", \"url.newbooker.com\") or Url has \"162.120.17.69\"\n    or (UrlDomain =~ \"ct.sendgrid.net\" and Url has_any (\"u113727626\", \"u118254266\", \"u118250677\"))\n| summarize LureUrls = make_set(Url, 5), KnownUrl = countif(UrlDomain !~ \"ct.sendgrid.net\") > 0 by NetworkMessageId;\nlet Outage = Email\n| where EmailDirection == \"Inbound\"\n| join kind=leftouter OutageUrls on NetworkMessageId\n| extend FakeSender = SenderDisplayName has_any (\"Outage Notification\", \"Service Health\")\n        and not(SenderFromDomain matches regex @\"(?i)(^|\\.)(microsoft|microsoftonline|office365|office|azure)\\.com$\"),\n    OutageSubject = Subject matches regex @\"(?i)^(?:\\[external\\]\\s*|\\*external\\*\\s*)?outage\\s*[-\u2013]\\s*[a-z0-9]{6}$\"\n        or Subject matches regex @\"(?i)strengthen\\s*[-\u2013]\\s*security\",\n    KnownDomain = SenderFromDomain in~ (\"moments-notice.com\", \"planetmaison.com\", \"newbooker.com\"),\n    KnownUrl = coalesce(KnownUrl, false),\n    SendGridOnly = isnotempty(LureUrls) and not(coalesce(KnownUrl, false))\n| where FakeSender or OutageSubject or KnownDomain or KnownUrl\n| extend Signals = toint(FakeSender) + toint(OutageSubject) + toint(KnownDomain) + toint(KnownUrl) + toint(SendGridOnly);\nlet Clicks = UrlClickEvents | where TimeGenerated {TimeRange};\nunion isfuzzy=true\n(Email | where EmailDirection == \"Inbound\" and DetectionMethods has \"Mail bombing\" | summarize Value = dcount(RecipientEmailAddress) | extend Anomaly = \"01 Email bombing\", Unit = \"users targeted\"),\n(Email | join kind=inner (EmailUrlInfo | where TimeGenerated {TimeRange} | where UrlLocation == \"QRCode\" | distinct NetworkMessageId) on NetworkMessageId | summarize Value = dcount(NetworkMessageId) | extend Anomaly = \"03 QR code mail\", Unit = \"messages\"),\n(Email | where EmailDirection == \"Inbound\" and SenderFromDomain =~ RecipientDomain | extend A = parse_json(AuthenticationDetails) | where DetectionMethods has \"Spoof intra-org\" or (isempty(Connectors) and tostring(A.SPF) !~ \"pass\" and tostring(A.DMARC) !in~ (\"pass\", \"bestguesspass\")) | summarize Value = count() | extend Anomaly = \"04 Direct Send / intra-org spoof\", Unit = \"messages\"),\n(EmailAttachmentInfo | where TimeGenerated {TimeRange} | where FileName matches regex @\"(?i)\\.(svgz?|s?html?|xhtml|mhtml?)$\" | summarize Value = dcount(NetworkMessageId) | extend Anomaly = \"05 HTML/SVG attachments\", Unit = \"messages\"),\n(Clicks | where ThreatTypes has \"Phish\" and (ActionType == \"ClickAllowed\" or tostring(IsClickedThrough) in (\"1\", \"true\", \"True\")) | summarize Value = dcount(AccountUpn) | extend Anomaly = \"06 Phish clicks allowed\", Unit = \"users\"),\n(Clicks | where UrlChain has_any (\"microsoft.com/devicelogin\", \"oauth2/deviceauth\") | summarize Value = dcount(AccountUpn) | extend Anomaly = \"07 Device-login URL clicks\", Unit = \"users\"),\n(Email | where EmailDirection == \"Inbound\" and DetectionMethods has \"Impersonation\" | summarize Value = count() | extend Anomaly = \"08 Impersonation\", Unit = \"messages\"),\n(Outage | summarize Value = dcount(NetworkMessageId) | extend Anomaly = \"08b Service-health lures\", Unit = \"messages\"),\n(Email | where EmailDirection == \"Inbound\" and ThreatTypes has \"Phish\" and UrlCount == 0 | summarize Value = count() | extend Anomaly = \"09 URL-less phish (callback)\", Unit = \"messages\"),\n(Email | where EmailDirection == \"Outbound\" and (isnotempty(ThreatTypes) or DeliveryAction == \"Blocked\") | summarize Value = dcount(SenderFromAddress) | extend Anomaly = \"10 Outbound flagged senders\", Unit = \"senders\"),\n(EmailPostDeliveryEvents | where TimeGenerated {TimeRange} | where ActionType has \"ZAP\" and ActionResult !~ \"Success\" | summarize Value = count() | extend Anomaly = \"11 Failed ZAP actions\", Unit = \"actions\"),\n(CloudAppEvents | where TimeGenerated {TimeRange} | where ActionType in (\"New-InboxRule\", \"Set-InboxRule\", \"UpdateInboxRules\") | summarize Value = count() | extend Anomaly = \"12 Inbox rule changes\", Unit = \"events\"),\n(Email | where EmailDirection == \"Inbound\" and DetectionMethods has \"LLM content analysis\" | summarize Value = count() | extend Anomaly = \"14 LLM content analysis\", Unit = \"messages\"),\n(Email | where EmailDirection == \"Inbound\" and DetectionMethods has \"Prompt injection\" | summarize Value = count() | extend Anomaly = \"14b Prompt injection\", Unit = \"messages\"),\n(MessageEvents | where TimeGenerated {TimeRange} | where isnotempty(ThreatTypes) and tostring(ThreatTypes) !in (\"[]\", \"{}\") and DeliveryAction !~ \"Blocked\" | summarize Value = dcount(TeamsMessageId) | extend Anomaly = \"16 Teams threat messages delivered\", Unit = \"messages\"),\n(Email | where EmailDirection == \"Inbound\" and isnotempty(ThreatTypes) and (OrgLevelAction =~ \"Allow\" or UserLevelAction =~ \"Allow\") and OrgLevelPolicy !in~ (\"Phishing simulation\", \"SecOps mailbox\") | summarize Value = count() | extend Anomaly = \"17 Threats delivered via allow override\", Unit = \"messages\")\n| order by Anomaly asc",
               "size": 3,
               "title": "Anomaly summary",
               "timeContextFromParameter": "TimeRange",
@@ -932,6 +932,68 @@
               }
             },
             "name": "query-37"
+          },
+          {
+            "type": 1,
+            "content": {
+              "json": "#### Service-health / outage lures\nIn November 2026 Microsoft reported a campaign that impersonates Microsoft 365 service-health and outage notices (display names such as *Outage Notification* from non-Microsoft domains, subjects like `Outage - a1b2c3`) to send users to credential-harvesting pages, often through SendGrid redirects. Each row is scored by the signals that matched: fake service-health display name, outage subject pattern, known sender domain, known lure URL. A SendGrid account ID on its own adds weight but never triggers a hit.\n\n**Custom detection:** `MDO-26`. Reference: [Microsoft Threat Intelligence, 16 Nov 2026](https://www.microsoft.com/en-us/security/blog/)"
+            },
+            "name": "text-38"
+          },
+          {
+            "type": 3,
+            "content": {
+              "version": "KqlItem/1.0",
+              "query": "let Email = EmailEvents\n| where TimeGenerated {TimeRange}\n| summarize arg_max(TimeGenerated, *) by NetworkMessageId, RecipientEmailAddress;\nlet OutageUrls = EmailUrlInfo\n| where TimeGenerated {TimeRange}\n| where UrlDomain has_any (\"reallifeaccounting.com\", \"outagefixed.sbs\", \"outagerestored.sbs\", \"url.newbooker.com\") or Url has \"162.120.17.69\"\n    or (UrlDomain =~ \"ct.sendgrid.net\" and Url has_any (\"u113727626\", \"u118254266\", \"u118250677\"))\n| summarize LureUrls = make_set(Url, 5), KnownUrl = countif(UrlDomain !~ \"ct.sendgrid.net\") > 0 by NetworkMessageId;\nlet Outage = Email\n| where EmailDirection == \"Inbound\"\n| join kind=leftouter OutageUrls on NetworkMessageId\n| extend FakeSender = SenderDisplayName has_any (\"Outage Notification\", \"Service Health\")\n        and not(SenderFromDomain matches regex @\"(?i)(^|\\.)(microsoft|microsoftonline|office365|office|azure)\\.com$\"),\n    OutageSubject = Subject matches regex @\"(?i)^(?:\\[external\\]\\s*|\\*external\\*\\s*)?outage\\s*[-\u2013]\\s*[a-z0-9]{6}$\"\n        or Subject matches regex @\"(?i)strengthen\\s*[-\u2013]\\s*security\",\n    KnownDomain = SenderFromDomain in~ (\"moments-notice.com\", \"planetmaison.com\", \"newbooker.com\"),\n    KnownUrl = coalesce(KnownUrl, false),\n    SendGridOnly = isnotempty(LureUrls) and not(coalesce(KnownUrl, false))\n| where FakeSender or OutageSubject or KnownDomain or KnownUrl\n| extend Signals = toint(FakeSender) + toint(OutageSubject) + toint(KnownDomain) + toint(KnownUrl) + toint(SendGridOnly);\nOutage | summarize Messages = dcount(NetworkMessageId) by DeliveryAction, bin(TimeGenerated, {TimeRange:grain})",
+              "size": 0,
+              "title": "Service-health lures over time",
+              "timeContextFromParameter": "TimeRange",
+              "queryType": 0,
+              "resourceType": "microsoft.operationalinsights/workspaces",
+              "visualization": "timechart",
+              "noDataMessage": "No matching activity in the selected time range."
+            },
+            "name": "query-39",
+            "customWidth": "50"
+          },
+          {
+            "type": 3,
+            "content": {
+              "version": "KqlItem/1.0",
+              "query": "let Email = EmailEvents\n| where TimeGenerated {TimeRange}\n| summarize arg_max(TimeGenerated, *) by NetworkMessageId, RecipientEmailAddress;\nlet OutageUrls = EmailUrlInfo\n| where TimeGenerated {TimeRange}\n| where UrlDomain has_any (\"reallifeaccounting.com\", \"outagefixed.sbs\", \"outagerestored.sbs\", \"url.newbooker.com\") or Url has \"162.120.17.69\"\n    or (UrlDomain =~ \"ct.sendgrid.net\" and Url has_any (\"u113727626\", \"u118254266\", \"u118250677\"))\n| summarize LureUrls = make_set(Url, 5), KnownUrl = countif(UrlDomain !~ \"ct.sendgrid.net\") > 0 by NetworkMessageId;\nlet Outage = Email\n| where EmailDirection == \"Inbound\"\n| join kind=leftouter OutageUrls on NetworkMessageId\n| extend FakeSender = SenderDisplayName has_any (\"Outage Notification\", \"Service Health\")\n        and not(SenderFromDomain matches regex @\"(?i)(^|\\.)(microsoft|microsoftonline|office365|office|azure)\\.com$\"),\n    OutageSubject = Subject matches regex @\"(?i)^(?:\\[external\\]\\s*|\\*external\\*\\s*)?outage\\s*[-\u2013]\\s*[a-z0-9]{6}$\"\n        or Subject matches regex @\"(?i)strengthen\\s*[-\u2013]\\s*security\",\n    KnownDomain = SenderFromDomain in~ (\"moments-notice.com\", \"planetmaison.com\", \"newbooker.com\"),\n    KnownUrl = coalesce(KnownUrl, false),\n    SendGridOnly = isnotempty(LureUrls) and not(coalesce(KnownUrl, false))\n| where FakeSender or OutageSubject or KnownDomain or KnownUrl\n| extend Signals = toint(FakeSender) + toint(OutageSubject) + toint(KnownDomain) + toint(KnownUrl) + toint(SendGridOnly);\nOutage\n| summarize Messages = dcount(NetworkMessageId), Recipients = dcount(RecipientEmailAddress), Delivered = countif(DeliveryAction == \"Delivered\"), MaxSignals = max(Signals)\n    by SenderFromDomain, SenderDisplayName\n| order by MaxSignals desc, Delivered desc",
+              "size": 0,
+              "title": "Service-health lure senders",
+              "timeContextFromParameter": "TimeRange",
+              "queryType": 0,
+              "resourceType": "microsoft.operationalinsights/workspaces",
+              "visualization": "table",
+              "noDataMessage": "No matching activity in the selected time range.",
+              "gridSettings": {
+                "filter": true,
+                "rowLimit": 500
+              }
+            },
+            "name": "query-40",
+            "customWidth": "50"
+          },
+          {
+            "type": 3,
+            "content": {
+              "version": "KqlItem/1.0",
+              "query": "let Email = EmailEvents\n| where TimeGenerated {TimeRange}\n| summarize arg_max(TimeGenerated, *) by NetworkMessageId, RecipientEmailAddress;\nlet OutageUrls = EmailUrlInfo\n| where TimeGenerated {TimeRange}\n| where UrlDomain has_any (\"reallifeaccounting.com\", \"outagefixed.sbs\", \"outagerestored.sbs\", \"url.newbooker.com\") or Url has \"162.120.17.69\"\n    or (UrlDomain =~ \"ct.sendgrid.net\" and Url has_any (\"u113727626\", \"u118254266\", \"u118250677\"))\n| summarize LureUrls = make_set(Url, 5), KnownUrl = countif(UrlDomain !~ \"ct.sendgrid.net\") > 0 by NetworkMessageId;\nlet Outage = Email\n| where EmailDirection == \"Inbound\"\n| join kind=leftouter OutageUrls on NetworkMessageId\n| extend FakeSender = SenderDisplayName has_any (\"Outage Notification\", \"Service Health\")\n        and not(SenderFromDomain matches regex @\"(?i)(^|\\.)(microsoft|microsoftonline|office365|office|azure)\\.com$\"),\n    OutageSubject = Subject matches regex @\"(?i)^(?:\\[external\\]\\s*|\\*external\\*\\s*)?outage\\s*[-\u2013]\\s*[a-z0-9]{6}$\"\n        or Subject matches regex @\"(?i)strengthen\\s*[-\u2013]\\s*security\",\n    KnownDomain = SenderFromDomain in~ (\"moments-notice.com\", \"planetmaison.com\", \"newbooker.com\"),\n    KnownUrl = coalesce(KnownUrl, false),\n    SendGridOnly = isnotempty(LureUrls) and not(coalesce(KnownUrl, false))\n| where FakeSender or OutageSubject or KnownDomain or KnownUrl\n| extend Signals = toint(FakeSender) + toint(OutageSubject) + toint(KnownDomain) + toint(KnownUrl) + toint(SendGridOnly);\nOutage\n| project TimeGenerated, RecipientEmailAddress, SenderDisplayName, SenderFromAddress, Subject, Signals, FakeSender, OutageSubject, KnownDomain, KnownUrl, SendGridOnly,\n    LureUrls, DeliveryAction, DeliveryLocation, ThreatTypes\n| order by Signals desc, TimeGenerated desc",
+              "size": 0,
+              "title": "Service-health / outage lure messages (scored)",
+              "timeContextFromParameter": "TimeRange",
+              "queryType": 0,
+              "resourceType": "microsoft.operationalinsights/workspaces",
+              "visualization": "table",
+              "noDataMessage": "No matching activity in the selected time range.",
+              "gridSettings": {
+                "filter": true,
+                "rowLimit": 500
+              }
+            },
+            "name": "query-41"
           }
         ]
       },
@@ -953,7 +1015,7 @@
             "content": {
               "json": "### Callback phishing (TOAD: telephone-oriented attack delivery)\nThese lures contain **no links**, just a fake invoice or subscription renewal and a phone number. The phone call leads to remote-access installs or payment fraud. Because the message body isn't in the tables, this tab uses URL-less phish verdicts and billing-themed mail from free-mail senders. **Workbook only** (no custom detection) because of the false-positive rate."
             },
-            "name": "text-38"
+            "name": "text-42"
           },
           {
             "type": 3,
@@ -968,7 +1030,7 @@
               "visualization": "timechart",
               "noDataMessage": "No matching activity in the selected time range."
             },
-            "name": "query-39",
+            "name": "query-43",
             "customWidth": "50"
           },
           {
@@ -988,7 +1050,7 @@
                 "rowLimit": 500
               }
             },
-            "name": "query-40",
+            "name": "query-44",
             "customWidth": "50"
           },
           {
@@ -1008,7 +1070,7 @@
                 "rowLimit": 500
               }
             },
-            "name": "query-41"
+            "name": "query-45"
           }
         ]
       },
@@ -1030,7 +1092,7 @@
             "content": {
               "json": "### Compromised account sending outbound spam/phish\nCompromised mailboxes are used to phish partners and coworkers. Look for senders whose outbound mail is being flagged or blocked, or whose volume spikes. Also check the **Restricted entities** page in the Defender portal.\n\n**Custom detection:** `MDO-10`"
             },
-            "name": "text-42"
+            "name": "text-46"
           },
           {
             "type": 3,
@@ -1045,7 +1107,7 @@
               "visualization": "timechart",
               "noDataMessage": "No matching activity in the selected time range."
             },
-            "name": "query-43"
+            "name": "query-47"
           },
           {
             "type": 3,
@@ -1064,7 +1126,7 @@
                 "rowLimit": 500
               }
             },
-            "name": "query-44"
+            "name": "query-48"
           }
         ]
       },
@@ -1084,9 +1146,9 @@
           {
             "type": 1,
             "content": {
-              "json": "### Malicious mail still in inboxes (ZAP missed or failed)\nZero-hour auto purge (ZAP) removes mail that is found malicious after delivery. ZAP failures, allow-list overrides, or a disabled ZAP policy can leave phish or malware in the inbox. (LatestDeliveryLocation isn't streamed to Sentinel, so this tab uses EmailPostDeliveryEvents. The custom detection uses LatestDeliveryLocation directly.)\n\n**Custom detection:** `MDO-11`"
+              "json": "### Malicious mail still in inboxes (ZAP missed or failed)\nZero-hour auto purge (ZAP) removes mail that is found malicious after delivery. ZAP failures, allow-list overrides, or a disabled ZAP policy can leave phish or malware in the inbox. (LatestDeliveryLocation isn't streamed to Sentinel, so this tab uses EmailPostDeliveryEvents. The custom detection uses LatestDeliveryLocation directly.) Where Defender records who approved a manual remediation (`ApproverUpn`), it is shown below; workspaces that don't have the column yet show it blank.\n\n**Custom detection:** `MDO-11`"
             },
-            "name": "text-45"
+            "name": "text-49"
           },
           {
             "type": 3,
@@ -1101,14 +1163,14 @@
               "visualization": "barchart",
               "noDataMessage": "No matching activity in the selected time range."
             },
-            "name": "query-46",
+            "name": "query-50",
             "customWidth": "50"
           },
           {
             "type": 3,
             "content": {
               "version": "KqlItem/1.0",
-              "query": "EmailPostDeliveryEvents\n| where TimeGenerated {TimeRange}\n| where ActionResult !~ \"Success\"\n| project TimeGenerated, RecipientEmailAddress, ActionType, Action, ActionTrigger, ActionResult, ThreatTypes, DeliveryLocation, NetworkMessageId",
+              "query": "EmailPostDeliveryEvents\n| where TimeGenerated {TimeRange}\n| where ActionResult !~ \"Success\"\n| extend ApproverUpn = column_ifexists(\"ApproverUpn\", \"\")\n| project TimeGenerated, RecipientEmailAddress, ActionType, Action, ActionTrigger, ActionResult, ApproverUpn, ThreatTypes, DeliveryLocation, NetworkMessageId",
               "size": 0,
               "title": "Failed ZAP / remediation actions",
               "timeContextFromParameter": "TimeRange",
@@ -1121,8 +1183,27 @@
                 "rowLimit": 500
               }
             },
-            "name": "query-47",
+            "name": "query-51",
             "customWidth": "50"
+          },
+          {
+            "type": 3,
+            "content": {
+              "version": "KqlItem/1.0",
+              "query": "EmailPostDeliveryEvents\n| where TimeGenerated {TimeRange}\n| extend ApproverUpn = column_ifexists(\"ApproverUpn\", \"\")\n| where isnotempty(ApproverUpn) or ActionType has_any (\"Manual\", \"Admin\")\n| summarize Actions = count(), Messages = dcount(NetworkMessageId), Recipients = dcount(RecipientEmailAddress), Failed = countif(ActionResult !~ \"Success\"),\n    ActionNames = make_set(Action, 10), Last = max(TimeGenerated) by Approver = iff(isempty(ApproverUpn), \"(not recorded)\", ApproverUpn), ActionType\n| order by Actions desc",
+              "size": 0,
+              "title": "Manual remediations by approver",
+              "timeContextFromParameter": "TimeRange",
+              "queryType": 0,
+              "resourceType": "microsoft.operationalinsights/workspaces",
+              "visualization": "table",
+              "noDataMessage": "No matching activity in the selected time range.",
+              "gridSettings": {
+                "filter": true,
+                "rowLimit": 500
+              }
+            },
+            "name": "query-52"
           },
           {
             "type": 3,
@@ -1141,7 +1222,7 @@
                 "rowLimit": 500
               }
             },
-            "name": "query-48"
+            "name": "query-53"
           }
         ]
       },
@@ -1163,7 +1244,7 @@
             "content": {
               "json": "### Inbox and forwarding rules after phishing\nAfter an account takeover, actors create rules that delete or hide replies (often moving them to RSS or Archive) or that forward mail out. This tab flags rule changes by users who received phish or clicked a phishing URL in the previous 3 days.\n\n**Custom detection:** `MDO-12`"
             },
-            "name": "text-49"
+            "name": "text-54"
           },
           {
             "type": 3,
@@ -1182,7 +1263,7 @@
                 "rowLimit": 500
               }
             },
-            "name": "query-50"
+            "name": "query-55"
           }
         ]
       },
@@ -1204,7 +1285,7 @@
             "content": {
               "json": "### Look-alike and newly seen sender domains\nBEC and phishing campaigns often use typosquatted versions of your domain (for example `contos0.com` or `contoso-support.com`) or freshly registered domains. This tab normalizes common character swaps (rn to m, 0 to o, 1 to l, vv to w) and compares sender domains with your recipient domains. It also lists sender domains not seen in the prior 30 days. **Workbook only.**"
             },
-            "name": "text-51"
+            "name": "text-56"
           },
           {
             "type": 3,
@@ -1223,7 +1304,7 @@
                 "rowLimit": 500
               }
             },
-            "name": "query-52"
+            "name": "query-57"
           },
           {
             "type": 3,
@@ -1244,7 +1325,7 @@
                 "durationMs": 7776000000
               }
             },
-            "name": "query-53"
+            "name": "query-58"
           }
         ]
       },
@@ -1266,7 +1347,7 @@
             "content": {
               "json": "### Mail flagged by MDO's LLM content analysis\nDefender for Office 365 runs purpose-built large language models that read the message's content and **intent** (for example urgency, payment-change requests, credential requests, or callback lures). Matches show up as the **LLM content analysis** detection technology.\n\n**How to read this tab:** this is mail that *Microsoft's* AI flagged. It does **not** prove the attacker used AI to write it, and nothing in the data shows that. **LLM-only** detections, where no reputation, detonation, impersonation, or fingerprint signal also fired, are the best available stand-in for novel, well-written lures (often AI-assisted) that traditional filters would have missed.\n\n**Custom detection:** `MDO-14` (LLM-flagged mail still in the inbox)"
             },
-            "name": "text-54"
+            "name": "text-59"
           },
           {
             "type": 3,
@@ -1281,7 +1362,7 @@
               "visualization": "timechart",
               "noDataMessage": "No matching activity in the selected time range."
             },
-            "name": "query-55",
+            "name": "query-60",
             "customWidth": "50"
           },
           {
@@ -1297,7 +1378,7 @@
               "visualization": "piechart",
               "noDataMessage": "No matching activity in the selected time range."
             },
-            "name": "query-56",
+            "name": "query-61",
             "customWidth": "50"
           },
           {
@@ -1313,7 +1394,7 @@
               "visualization": "timechart",
               "noDataMessage": "No matching activity in the selected time range."
             },
-            "name": "query-57",
+            "name": "query-62",
             "customWidth": "50"
           },
           {
@@ -1329,7 +1410,7 @@
               "visualization": "piechart",
               "noDataMessage": "No matching activity in the selected time range."
             },
-            "name": "query-58",
+            "name": "query-63",
             "customWidth": "50"
           },
           {
@@ -1345,7 +1426,7 @@
               "visualization": "barchart",
               "noDataMessage": "No matching activity in the selected time range."
             },
-            "name": "query-59"
+            "name": "query-64"
           },
           {
             "type": 3,
@@ -1364,7 +1445,69 @@
                 "rowLimit": 500
               }
             },
-            "name": "query-60"
+            "name": "query-65"
+          },
+          {
+            "type": 1,
+            "content": {
+              "json": "#### Prompt-injection mail\nAttackers now write mail for the **AI assistant** as well as the human: hidden instructions that try to make Copilot or another agent summarizing the inbox leak data, rank a phishing link as safe, or take an action. Defender for Office 365 Plan 2 reports these with the **Prompt injection protection** detection technology under the high-confidence phish verdict. A hit that is still in the inbox is mail an AI agent could read.\n\n**Custom detection:** `MDO-25` (prompt-injection mail still in the inbox). Reference: [What's new in Defender for Office 365](https://learn.microsoft.com/en-us/defender-office-365/defender-for-office-365-whats-new)"
+            },
+            "name": "text-66"
+          },
+          {
+            "type": 3,
+            "content": {
+              "version": "KqlItem/1.0",
+              "query": "let Email = EmailEvents\n| where TimeGenerated {TimeRange}\n| summarize arg_max(TimeGenerated, *) by NetworkMessageId, RecipientEmailAddress;\nEmail\n| where EmailDirection == \"Inbound\" and DetectionMethods has \"Prompt injection\"\n| summarize Messages = dcount(NetworkMessageId) by DeliveryAction, bin(TimeGenerated, {TimeRange:grain})",
+              "size": 0,
+              "title": "Prompt-injection mail over time",
+              "timeContextFromParameter": "TimeRange",
+              "queryType": 0,
+              "resourceType": "microsoft.operationalinsights/workspaces",
+              "visualization": "timechart",
+              "noDataMessage": "No matching activity in the selected time range."
+            },
+            "name": "query-67",
+            "customWidth": "50"
+          },
+          {
+            "type": 3,
+            "content": {
+              "version": "KqlItem/1.0",
+              "query": "let Email = EmailEvents\n| where TimeGenerated {TimeRange}\n| summarize arg_max(TimeGenerated, *) by NetworkMessageId, RecipientEmailAddress;\nEmail\n| where EmailDirection == \"Inbound\" and DetectionMethods has \"Prompt injection\"\n| summarize Messages = dcount(NetworkMessageId), Recipients = dcount(RecipientEmailAddress), Delivered = countif(DeliveryLocation == \"Inbox/folder\") by SenderFromDomain\n| order by Delivered desc, Messages desc",
+              "size": 0,
+              "title": "Prompt-injection senders",
+              "timeContextFromParameter": "TimeRange",
+              "queryType": 0,
+              "resourceType": "microsoft.operationalinsights/workspaces",
+              "visualization": "table",
+              "noDataMessage": "No matching activity in the selected time range.",
+              "gridSettings": {
+                "filter": true,
+                "rowLimit": 500
+              }
+            },
+            "name": "query-68",
+            "customWidth": "50"
+          },
+          {
+            "type": 3,
+            "content": {
+              "version": "KqlItem/1.0",
+              "query": "let Email = EmailEvents\n| where TimeGenerated {TimeRange}\n| summarize arg_max(TimeGenerated, *) by NetworkMessageId, RecipientEmailAddress;\nlet Removed = EmailPostDeliveryEvents | where TimeGenerated {TimeRange} | where ActionResult =~ \"Success\" | distinct NetworkMessageId, RecipientEmailAddress;\nEmail\n| where EmailDirection == \"Inbound\" and DetectionMethods has \"Prompt injection\"\n| where DeliveryLocation == \"Inbox/folder\"\n| join kind=leftanti Removed on NetworkMessageId, RecipientEmailAddress\n| project TimeGenerated, RecipientEmailAddress, SenderFromAddress, Subject, ThreatTypes, DetectionMethods, UrlCount, AttachmentCount, EmailActionPolicy, OrgLevelAction, UserLevelAction\n| order by TimeGenerated desc",
+              "size": 0,
+              "title": "Prompt-injection mail delivered with no successful removal",
+              "timeContextFromParameter": "TimeRange",
+              "queryType": 0,
+              "resourceType": "microsoft.operationalinsights/workspaces",
+              "visualization": "table",
+              "noDataMessage": "No matching activity in the selected time range.",
+              "gridSettings": {
+                "filter": true,
+                "rowLimit": 500
+              }
+            },
+            "name": "query-69"
           }
         ]
       },
@@ -1384,15 +1527,15 @@
           {
             "type": 1,
             "content": {
-              "json": "### Post-compromise attack sequences\nSingle events are noisy; **sequences** for the same user are not. Each chain below is a post-compromise pattern Microsoft has documented in AiTM/BEC (Storm-1167), help-desk social engineering (Octo Tempest, Storm-0501) and consent-phishing reporting. Risk comes from Entra ID Protection (SigninLogs medium/high risk or AADUserRiskEvents, including offline detections such as anomalous token and attacker-in-the-middle). Inbox rules are scored: forwarding, finance keywords, an obfuscated rule name (`.`, `..`, a single character), or the same IP as the risky sign-in each add weight.\n\nS10 follows the 2026 help-desk impersonation playbook (external Teams chat or call, then a remote-support tool, then a silent MSI, Node.js loader or EdgeUpdate-named persistence). S11 follows a deepfake detection in a Teams call to a risky sign-in, MFA or password change, inbox rule or finance mail by a participant (needs a synthetic media detection engine).\n\n**Custom detections:** `MDO-S1`, `MDO-S2`, `MDO-S3`, `MDO-S6`, `MDO-S8`, `MDO-S10`. S4, S5, S7, S9 and S11 are workbook only.\n\nEarlier steps (risk events, inbox rules) look back 3 days before the start of the selected time range so chains that began just before it are still caught."
+              "json": "### Post-compromise attack sequences\nSingle events are noisy; **sequences** for the same user are not. Each chain below is a post-compromise pattern Microsoft has documented in AiTM/BEC (Storm-1167), help-desk social engineering (Octo Tempest, Storm-0501) and consent-phishing reporting. Risk comes from Entra ID Protection (SigninLogs medium/high risk or AADUserRiskEvents, including offline detections such as anomalous token and attacker-in-the-middle). Inbox rules are scored: forwarding, finance keywords, an obfuscated rule name (`.`, `..`, a single character), or the same IP as the risky sign-in each add weight.\n\nS10 follows the 2026 help-desk impersonation playbook (external Teams chat or call, then a remote-support tool, then a silent MSI, Node.js loader or EdgeUpdate-named persistence). S11 follows a deepfake detection in a Teams call to a risky sign-in, MFA or password change, inbox rule or finance mail by a participant (needs a synthetic media detection engine).\n\n**Custom detections:** `MDO-S1`, `MDO-S2`, `MDO-S3`, `MDO-S6`, `MDO-S8`, `MDO-S10`, `MDO-24` (S12). S4, S5, S7, S9 and S11 are workbook only.\n\nS12 follows AI-driven, machine-speed intrusions (ARTEX): a password-spray burst, a successful login, then several takeover actions within 15 minutes.\n\nEarlier steps (risk events, inbox rules) look back 3 days before the start of the selected time range so chains that began just before it are still caught."
             },
-            "name": "text-61"
+            "name": "text-70"
           },
           {
             "type": 3,
             "content": {
               "version": "KqlItem/1.0",
-              "query": "let Email = EmailEvents\n| where TimeGenerated {TimeRange}\n| summarize arg_max(TimeGenerated, *) by NetworkMessageId, RecipientEmailAddress;\nlet Risky = union isfuzzy=true\n    (SigninLogs\n    | where TimeGenerated >= datetime_add('day', -3, todatetime('{TimeRange:start}'))\n    | where ResultType == \"0\" and (RiskLevelDuringSignIn in~ (\"medium\", \"high\") or RiskLevelAggregated in~ (\"medium\", \"high\"))\n    | project RiskTime = TimeGenerated, User = tolower(UserPrincipalName), RiskIP = IPAddress, RiskCountry = tostring(LocationDetails.countryOrRegion),\n        RiskSource = \"Risky sign-in\", RiskDetail = strcat(AppDisplayName, \" (\", RiskLevelDuringSignIn, \")\")),\n    (AADUserRiskEvents\n    | where TimeGenerated >= datetime_add('day', -3, todatetime('{TimeRange:start}'))\n    | where RiskLevel in~ (\"medium\", \"high\")\n    | project RiskTime = coalesce(DetectedDateTime, TimeGenerated), User = tolower(UserPrincipalName), RiskIP = IpAddress, RiskCountry = tostring(Location.countryOrRegion),\n        RiskSource = \"Risk detection\", RiskDetail = strcat(RiskEventType, \" (\", RiskLevel, \")\"))\n| where isnotempty(User);\nlet Rules = CloudAppEvents\n| where TimeGenerated >= datetime_add('day', -3, todatetime('{TimeRange:start}'))\n| where ActionType in (\"New-InboxRule\", \"Set-InboxRule\", \"UpdateInboxRules\", \"Set-Mailbox\")\n| extend PList = array_concat(iff(isnull(RawEventData.Parameters), dynamic([]), todynamic(RawEventData.Parameters)),\n    iff(isnull(RawEventData.OperationProperties), dynamic([]), todynamic(RawEventData.OperationProperties)))\n| extend Details = tostring(PList), User = tolower(tostring(RawEventData.UserId))\n| where ActionType != \"Set-Mailbox\" or Details has_any (\"ForwardingSmtpAddress\", \"ForwardingAddress\", \"DeliverToMailboxAndForward\")\n| mv-apply p = PList on (summarize Bag = make_bag(bag_pack(tostring(p.Name), tostring(p.Value))))\n| extend RuleName = coalesce(tostring(Bag.Name), tostring(Bag.RuleName))\n| extend HidesMail = Details has_any (\"DeleteMessage\", \"SoftDeleteMessage\", \"MarkAsRead\", \"MoveToFolder\", \"RSS\", \"Conversation History\", \"Archive\"),\n    Forwards = Details has_any (\"ForwardTo\", \"RedirectTo\", \"ForwardAsAttachmentTo\", \"ForwardingSmtpAddress\", \"ForwardingAddress\"),\n    FinanceKeywords = Details has_any (\"invoice\", \"payment\", \"wire\", \"bank\", \"banking\", \"remittance\", \"ACH\", \"payroll\", \"W-2\", \"transfer\", \"overdue\", \"statement\"),\n    ObfuscatedName = isnotempty(RuleName) and (strlen(trim(\" \", RuleName)) <= 2 or RuleName matches regex \"^[^A-Za-z0-9]+$\")\n| where HidesMail or Forwards\n| project RuleTime = TimeGenerated, User, ActionType, RuleName, RuleIP = IPAddress, RuleCountry = CountryCode,\n    HidesMail, Forwards, FinanceKeywords, ObfuscatedName, Details;\nlet S1 = Risky\n| join kind=inner Rules on User\n| where RuleTime between (RiskTime .. (RiskTime + 24h))\n| summarize RiskTime = min(RiskTime), RiskSources = make_set(RiskDetail, 5), RiskIPs = make_set(RiskIP, 5), SameIP = countif(RuleIP == RiskIP) > 0\n    by User, SeqTime = RuleTime, ActionType, RuleName, RuleIP, RuleCountry, HidesMail, Forwards, FinanceKeywords, ObfuscatedName, Details\n| where SeqTime {TimeRange}\n| extend Score = 1 + 2 * toint(Forwards) + 2 * toint(FinanceKeywords) + 2 * toint(ObfuscatedName) + 2 * toint(SameIP);\nlet S2 = AuditLogs\n| where TimeGenerated {TimeRange}\n| where Result =~ \"success\"\n| where OperationName in~ (\"User registered security info\", \"User registered all required security info\", \"User changed default security info\",\n    \"Register device\", \"Add device\", \"Add registered owner to device\", \"Add registered users to device\")\n| extend User = tolower(coalesce(tostring(InitiatedBy.user.userPrincipalName), tostring(TargetResources[0].userPrincipalName), tostring(TargetResources[1].userPrincipalName)))\n| project SeqTime = TimeGenerated, User, OperationName, ActorIP = tostring(InitiatedBy.user.ipAddress), Target = tostring(TargetResources[0].displayName), ResultReason\n| join kind=inner Risky on User\n| where SeqTime between (RiskTime .. (RiskTime + 24h))\n| summarize RiskTime = min(RiskTime), RiskSources = make_set(RiskDetail, 5), RiskIPs = make_set(RiskIP, 5), SameIP = countif(ActorIP == RiskIP) > 0\n    by User, SeqTime, OperationName, ActorIP, Target, ResultReason;\nlet S3 = AuditLogs\n| where TimeGenerated {TimeRange}\n| where Result =~ \"success\" and OperationName in~ (\"Consent to application\")\n| extend User = tolower(tostring(InitiatedBy.user.userPrincipalName))\n| extend Props = tostring(TargetResources[0].modifiedProperties)\n| project SeqTime = TimeGenerated, User, App = tostring(TargetResources[0].displayName), ActorIP = tostring(InitiatedBy.user.ipAddress),\n    AdminConsent = Props has \"IsAdminConsent\" and Props has \"True\", Permissions = extract(@\"Scope:\\s*([^,\\]]+)\", 1, Props)\n| join kind=inner Risky on User\n| where SeqTime between (RiskTime .. (RiskTime + 24h))\n| summarize RiskTime = min(RiskTime), RiskSources = make_set(RiskDetail, 5), RiskIPs = make_set(RiskIP, 5)\n    by User, SeqTime, App, ActorIP, AdminConsent, Permissions;\nlet S4 = Email\n| where EmailDirection in (\"Outbound\", \"Intra-org\")\n| summarize Messages = count(), Recipients = dcount(RecipientEmailAddress), External = dcountif(RecipientEmailAddress, EmailDirection == \"Outbound\"),\n    Flagged = countif(isnotempty(ThreatTypes)), Subjects = make_set(Subject, 5), SeqTime = min(TimeGenerated)\n    by User = tolower(SenderFromAddress), Hour = bin(TimeGenerated, 1h)\n| where Recipients >= 50 or Flagged >= 5\n| join kind=inner Risky on User\n| where SeqTime between (RiskTime .. (RiskTime + 24h))\n| summarize RiskTime = min(RiskTime), RiskSources = make_set(RiskDetail, 5) by User, SeqTime, Messages, Recipients, External, Flagged, Subjects = tostring(Subjects);\nlet S5 = CloudAppEvents\n| where TimeGenerated {TimeRange}\n| where ActionType in (\"FileDownloaded\", \"FileSyncDownloadedFull\", \"AnonymousLinkCreated\", \"SharingInvitationCreated\", \"SharingSet\", \"CompanyLinkCreated\")\n| extend User = tolower(tostring(RawEventData.UserId))\n| summarize Downloads = countif(ActionType startswith \"File\"), Shares = countif(not(ActionType startswith \"File\")), Files = dcount(ObjectName),\n    SampleFiles = make_set(ObjectName, 5), IPs = make_set(IPAddress, 5), SeqTime = min(TimeGenerated) by User, Hour = bin(TimeGenerated, 1h)\n| where Downloads >= 100 or Shares >= 20\n| join kind=inner Risky on User\n| where SeqTime between (RiskTime .. (RiskTime + 24h))\n| summarize RiskTime = min(RiskTime), RiskSources = make_set(RiskDetail, 5) by User, SeqTime, Downloads, Shares, Files, SampleFiles = tostring(SampleFiles), IPs = tostring(IPs);\nlet S6 = Email\n| where EmailDirection == \"Outbound\" and Subject has_any (\"invoice\", \"payment\", \"wire\", \"bank\", \"banking\", \"remittance\", \"ACH\", \"payroll\", \"W-2\", \"transfer\", \"overdue\", \"statement\")\n| project SeqTime = TimeGenerated, User = tolower(SenderFromAddress), RecipientEmailAddress, Subject, NetworkMessageId\n| join kind=inner (Rules | where FinanceKeywords or ObfuscatedName or Details has_any (\"RSS\", \"Conversation History\") or Forwards) on User\n| where SeqTime between (RuleTime .. (RuleTime + 72h))\n| summarize RuleTime = min(RuleTime), RuleNames = make_set(RuleName, 5), RuleDetails = take_any(Details), Recipients = make_set(RecipientEmailAddress, 10), Subjects = make_set(Subject, 5),\n    SeqTime = min(SeqTime) by User;\nlet Att = EmailAttachmentInfo\n| where TimeGenerated {TimeRange}\n| where isnotempty(ThreatTypes) or FileType in~ (\"html\", \"htm\", \"svg\", \"iso\", \"img\", \"vhd\", \"vhdx\", \"lnk\", \"js\", \"vbs\", \"hta\", \"wsf\", \"one\", \"cab\", \"msi\")\n| join kind=inner (Email | where EmailDirection == \"Inbound\" and DeliveryAction == \"Delivered\" | project NetworkMessageId, RecipientEmailAddress, Subject) on NetworkMessageId, RecipientEmailAddress\n| project MailTime = TimeGenerated, User = tolower(RecipientEmailAddress), SenderFromAddress, Subject, AttachName = FileName, SHA256, AttThreat = ThreatTypes;\nlet Landed = DeviceFileEvents\n| where TimeGenerated {TimeRange}\n| where SHA256 in ((Att | distinct SHA256))\n| project LandTime = TimeGenerated, SHA256, DeviceId, DeviceName, FolderPath, LandedBy = InitiatingProcessFileName;\nlet Exec = DeviceProcessEvents\n| where TimeGenerated {TimeRange}\n| where DeviceId in ((Landed | distinct DeviceId)) and FileName in~ (\"powershell.exe\", \"pwsh.exe\", \"cmd.exe\", \"wscript.exe\", \"cscript.exe\", \"mshta.exe\", \"rundll32.exe\", \"regsvr32.exe\", \"msiexec.exe\", \"curl.exe\", \"bitsadmin.exe\", \"certutil.exe\")\n| project SeqTime = TimeGenerated, DeviceId, Process = FileName, ProcessCommandLine, Parent = InitiatingProcessFileName;\nlet S7 = Att\n| join kind=inner Landed on SHA256\n| where LandTime between (MailTime .. (MailTime + 24h))\n| join kind=inner Exec on DeviceId\n| where SeqTime between (LandTime .. (LandTime + 1h))\n| where ProcessCommandLine contains AttachName or Parent in~ (\"outlook.exe\", \"olk.exe\", \"explorer.exe\")\n| summarize SeqTime = min(SeqTime), Processes = make_set(Process, 5), CommandLines = make_set(ProcessCommandLine, 3)\n    by User, MailTime, SenderFromAddress, Subject, AttachName, AttThreat, LandTime, DeviceName, FolderPath;\nlet S8 = UrlClickEvents\n| where TimeGenerated {TimeRange}\n| where ThreatTypes has \"Phish\" or tostring(IsClickedThrough) in (\"1\", \"true\", \"True\")\n| project ClickTime = TimeGenerated, User = tolower(AccountUpn), Url\n| join kind=inner Risky on User\n| where RiskTime between ((ClickTime - 5m) .. (ClickTime + 2h))\n| join kind=inner Rules on User\n| where RuleTime between (RiskTime .. (RiskTime + 24h))\n| summarize ClickTime = min(ClickTime), Urls = make_set(Url, 3), RiskTime = min(RiskTime), RiskSources = make_set(RiskDetail, 5),\n    SeqTime = min(RuleTime), RuleNames = make_set(RuleName, 5), RuleIPs = make_set(RuleIP, 5) by User\n| where SeqTime {TimeRange};\nlet Resets = AuditLogs\n| where TimeGenerated {TimeRange}\n| where Result =~ \"success\"\n| where OperationName in~ (\"Reset password (by admin)\", \"Reset user password\", \"Admin registered security info\", \"Admin deleted security info\",\n    \"Admin updated security info\", \"Delete user registered security info\", \"Update StsRefreshTokenValidFrom Timestamp\")\n| extend User = tolower(tostring(TargetResources[0].userPrincipalName))\n| where isnotempty(User)\n| project ResetTime = TimeGenerated, User, Operation = OperationName, ResetBy = coalesce(tostring(InitiatedBy.user.userPrincipalName), tostring(InitiatedBy.app.displayName));\nlet ResetUsers = Resets | distinct User;\nlet Hist = SigninLogs\n| where TimeGenerated > ago(120d)\n| where ResultType == \"0\" and tolower(UserPrincipalName) in (ResetUsers)\n| project T = TimeGenerated, User = tolower(UserPrincipalName), Country = tostring(LocationDetails.countryOrRegion), IPAddress, AppDisplayName;\nlet Prior = Resets | join kind=inner Hist on User | where T between ((ResetTime - 30d) .. ResetTime) | summarize PriorCountries = make_set(Country) by User, ResetTime;\nlet S9 = Resets\n| join kind=inner Hist on User\n| where T between (ResetTime .. (ResetTime + 24h))\n| join kind=leftouter Prior on User, ResetTime\n| where isnotempty(Country) and (isnull(PriorCountries) or not(set_has_element(PriorCountries, Country)))\n| summarize SeqTime = min(T), NewCountries = make_set(Country), IPs = make_set(IPAddress, 5), Apps = make_set(AppDisplayName, 5)\n    by User, ResetTime, Operation, ResetBy, PriorCountries = tostring(PriorCountries);\nlet TeamsContact10 = union isfuzzy=true\n    (CallActivityEvents\n    | where TimeGenerated >= datetime_add('day', -1, todatetime('{TimeRange:start}'))\n    | where (isnotempty(ActivityInitiatorAccountType) and ActivityInitiatorAccountType !~ \"Entra\")\n        or (isnotempty(ActivityInitiatorTenantDisplayName) and isnotempty(ActivityRecipientTenantDisplayName) and ActivityInitiatorTenantDisplayName != ActivityRecipientTenantDisplayName)\n    | project ContactTime = TimeGenerated, User = tolower(ActivityRecipientUpn), Channel = \"Teams call\",\n        Caller = coalesce(ActivityInitiatorUpn, ActivityInitiatorPhoneNumber, ActivityInitiatorDisplayName), CallerTenant = coalesce(ActivityInitiatorTenantDisplayName, ActivityInitiatorAccountType)),\n    (MessageEvents\n    | where TimeGenerated >= datetime_add('day', -1, todatetime('{TimeRange:start}'))\n    | where IsExternalThread == true\n    | mv-expand R = RecipientDetails\n    | project ContactTime = TimeGenerated, User = tolower(tostring(R.RecipientSmtpAddress)), Channel = \"Teams chat\",\n        Caller = SenderEmailAddress, CallerTenant = tostring(split(SenderEmailAddress, \"@\")[1])),\n    (datatable(ContactTime: datetime, User: string, Channel: string, Caller: string, CallerTenant: string)[])\n| where isnotempty(User);\nlet Rmm10 = DeviceProcessEvents\n| where TimeGenerated >= datetime_add('day', -1, todatetime('{TimeRange:start}'))\n| where FileName in~ (\"quickassist.exe\",\"anydesk.exe\",\"teamviewer.exe\",\"screenconnect.clientservice.exe\",\"screenconnect.windowsclient.exe\",\"rustdesk.exe\",\"splashtop.exe\",\"srservice.exe\",\"zaservice.exe\",\"rutserv.exe\",\"supremo.exe\",\"client32.exe\",\"atera_agent.exe\",\"dwagent.exe\")\n| project RmmTime = TimeGenerated, User = tolower(coalesce(AccountUpn, InitiatingProcessAccountUpn)), DeviceId, DeviceName, RmmTool = FileName;\nlet Payload10 = union isfuzzy=true\n    (DeviceProcessEvents\n    | where TimeGenerated {TimeRange}\n    | where (FileName =~ \"msiexec.exe\" and (ProcessCommandLine matches regex @\"(?i)https?://\"\n            or (ProcessCommandLine has_any (\"/qn\", \"/quiet\", \"-qn\") and InitiatingProcessFileName in~ (\"powershell.exe\", \"pwsh.exe\", \"cmd.exe\"))))\n        or ((FileName =~ \"node.exe\" or ProcessVersionInfoOriginalFileName =~ \"node.exe\") and FolderPath contains @\"\\AppData\\\")\n    | project PayloadTime = TimeGenerated, DeviceId, Step = iff(FileName =~ \"msiexec.exe\", \"Silent MSI install\", \"Node.js from AppData\"),\n        Evidence = strcat(FileName, \" | \", ProcessCommandLine)),\n    (DeviceRegistryEvents\n    | where TimeGenerated {TimeRange}\n    | where ActionType == \"RegistryValueSet\" and RegistryKey contains @\"\\CurrentVersion\\Run\" and RegistryValueName contains \"EdgeUpdate\"\n        and RegistryValueData has_any (\"AppData\", \"node\", \".js\", \".tmp\", \".dat\", \".bin\", \".cfg\", \".ini\")\n    | project PayloadTime = TimeGenerated, DeviceId, Step = \"EdgeUpdate Run-key persistence\", Evidence = strcat(RegistryValueName, \" = \", RegistryValueData)),\n    (DeviceFileEvents\n    | where TimeGenerated {TimeRange}\n    | where FolderPath contains @\"\\Start Menu\\Programs\\Startup\" and FileName contains \"EdgeUpdate\"\n    | project PayloadTime = TimeGenerated, DeviceId, Step = \"EdgeUpdate Startup shortcut\", Evidence = FolderPath),\n    (datatable(PayloadTime: datetime, DeviceId: string, Step: string, Evidence: string)[]);\nlet S10 = TeamsContact10\n| join kind=inner Rmm10 on User\n| where RmmTime between (ContactTime .. (ContactTime + 4h))\n| summarize ContactTime = min(ContactTime), Channels = make_set(Channel), Callers = make_set(Caller, 5), CallerTenants = make_set(CallerTenant, 5)\n    by User, DeviceId, DeviceName, RmmTool, RmmTime\n| join kind=inner Payload10 on DeviceId\n| where PayloadTime between (RmmTime .. (RmmTime + 4h))\n| summarize SeqTime = min(PayloadTime), Steps = make_set(Step), Evidence = make_set(Evidence, 5), ContactTime = min(ContactTime), RmmTime = min(RmmTime),\n    RmmTools = make_set(RmmTool), Channels = take_any(tostring(Channels)), Callers = take_any(tostring(Callers)), CallerTenants = take_any(tostring(CallerTenants))\n    by User, DeviceName;\nlet Deepfake11 = union isfuzzy=true\n    (SyntheticMediaDetectionEvents\n    | where TimeGenerated {TimeRange}\n    | where IsMalicious == true or Severity =~ \"High\"\n    | project DetTime = TimeGenerated, CallId = SourceId, DetectedUserDisplayName, Severity, Modality, Provider = DetectionProviderName, Meeting = SourceContextName),\n    (datatable(DetTime: datetime, CallId: string, DetectedUserDisplayName: string, Severity: string, Modality: string, Provider: string, Meeting: string)[]);\nlet Participants11 = union isfuzzy=true\n    (CallActivityEvents\n    | where TimeGenerated >= datetime_add('day', -1, todatetime('{TimeRange:start}'))\n    | where CallId in ((Deepfake11 | distinct CallId))\n    | extend P = pack_array(bag_pack(\"u\", ActivityInitiatorUpn, \"t\", ActivityInitiatorAccountType, \"n\", ActivityInitiatorDisplayName),\n        bag_pack(\"u\", ActivityRecipientUpn, \"t\", ActivityRecipientAccountType, \"n\", ActivityRecipientDisplayName))\n    | mv-expand P\n    | project CallId, User = tolower(tostring(P.u)), AccountType = tostring(P.t), ParticipantName = tostring(P.n)\n    | where isnotempty(User) and AccountType =~ \"Entra\"\n    | distinct CallId, User, ParticipantName),\n    (datatable(CallId: string, User: string, ParticipantName: string)[]);\nlet FollowUps11 = union isfuzzy=true\n    (Risky | project FTime = RiskTime, User, Step = RiskSource, Detail = RiskDetail),\n    (Rules | project FTime = RuleTime, User, Step = \"Inbox/forwarding rule\", Detail = coalesce(RuleName, ActionType)),\n    (AuditLogs\n    | where TimeGenerated {TimeRange}\n    | where Result =~ \"success\" and OperationName in~ (\"User registered security info\", \"User changed default security info\", \"Admin registered security info\", \"Reset password (by admin)\", \"Reset user password\")\n    | project FTime = TimeGenerated, User = tolower(coalesce(tostring(TargetResources[0].userPrincipalName), tostring(InitiatedBy.user.userPrincipalName))),\n        Step = \"MFA or password change\", Detail = OperationName),\n    (Email\n    | where EmailDirection == \"Outbound\" and Subject has_any (\"invoice\", \"payment\", \"wire\", \"bank\", \"banking\", \"remittance\", \"ACH\", \"payroll\", \"W-2\", \"transfer\", \"overdue\", \"statement\")\n    | project FTime = TimeGenerated, User = tolower(SenderFromAddress), Step = \"Finance mail sent externally\", Detail = Subject);\nlet S11 = Deepfake11\n| join kind=inner Participants11 on CallId\n| where ParticipantName != DetectedUserDisplayName\n| join kind=inner FollowUps11 on User\n| where FTime between (DetTime .. (DetTime + 24h))\n| summarize SeqTime = min(FTime), Steps = make_set(Step), Details = make_set(Detail, 5)\n    by User, DetTime, CallId, Meeting, DetectedUserDisplayName, Severity, Modality, Provider;\nunion isfuzzy=true\n    (S1 | project User, SeqTime, Sequence = \"S1 Risky sign-in -> inbox rule\"),\n    (S2 | project User, SeqTime, Sequence = \"S2 Risky sign-in -> MFA/device registration\"),\n    (S3 | project User, SeqTime, Sequence = \"S3 Risky sign-in -> OAuth consent\"),\n    (S4 | project User, SeqTime, Sequence = \"S4 Risky sign-in -> mail burst\"),\n    (S5 | project User, SeqTime, Sequence = \"S5 Risky sign-in -> mass download/share\"),\n    (S6 | project User, SeqTime, Sequence = \"S6 Inbox rule -> finance mail out\"),\n    (S7 | project User, SeqTime, Sequence = \"S7 Attachment -> device execution\"),\n    (S8 | project User, SeqTime, Sequence = \"S8 Phish click -> risky sign-in -> rule\"),\n    (S9 | project User, SeqTime, Sequence = \"S9 Help-desk reset -> new country\"),\n    (S10 | project User, SeqTime, Sequence = \"S10 External Teams contact -> remote tool -> payload\"),\n    (S11 | project User, SeqTime, Sequence = \"S11 Deepfake call -> account or payment change\")\n| summarize Value = dcount(User) by Anomaly = Sequence\n| extend Unit = \"users\"\n| order by Anomaly asc",
+              "query": "let Email = EmailEvents\n| where TimeGenerated {TimeRange}\n| summarize arg_max(TimeGenerated, *) by NetworkMessageId, RecipientEmailAddress;\nlet Risky = union isfuzzy=true\n    (SigninLogs\n    | where TimeGenerated >= datetime_add('day', -3, todatetime('{TimeRange:start}'))\n    | where ResultType == \"0\" and (RiskLevelDuringSignIn in~ (\"medium\", \"high\") or RiskLevelAggregated in~ (\"medium\", \"high\"))\n    | project RiskTime = TimeGenerated, User = tolower(UserPrincipalName), RiskIP = IPAddress, RiskCountry = tostring(LocationDetails.countryOrRegion),\n        RiskSource = \"Risky sign-in\", RiskDetail = strcat(AppDisplayName, \" (\", RiskLevelDuringSignIn, \")\")),\n    (AADUserRiskEvents\n    | where TimeGenerated >= datetime_add('day', -3, todatetime('{TimeRange:start}'))\n    | where RiskLevel in~ (\"medium\", \"high\")\n    | project RiskTime = coalesce(DetectedDateTime, TimeGenerated), User = tolower(UserPrincipalName), RiskIP = IpAddress, RiskCountry = tostring(Location.countryOrRegion),\n        RiskSource = \"Risk detection\", RiskDetail = strcat(RiskEventType, \" (\", RiskLevel, \")\"))\n| where isnotempty(User);\nlet Rules = CloudAppEvents\n| where TimeGenerated >= datetime_add('day', -3, todatetime('{TimeRange:start}'))\n| where ActionType in (\"New-InboxRule\", \"Set-InboxRule\", \"UpdateInboxRules\", \"Set-Mailbox\")\n| extend PList = array_concat(iff(isnull(RawEventData.Parameters), dynamic([]), todynamic(RawEventData.Parameters)),\n    iff(isnull(RawEventData.OperationProperties), dynamic([]), todynamic(RawEventData.OperationProperties)))\n| extend Details = tostring(PList), User = tolower(tostring(RawEventData.UserId))\n| where ActionType != \"Set-Mailbox\" or Details has_any (\"ForwardingSmtpAddress\", \"ForwardingAddress\", \"DeliverToMailboxAndForward\")\n| mv-apply p = PList on (summarize Bag = make_bag(bag_pack(tostring(p.Name), tostring(p.Value))))\n| extend RuleName = coalesce(tostring(Bag.Name), tostring(Bag.RuleName))\n| extend HidesMail = Details has_any (\"DeleteMessage\", \"SoftDeleteMessage\", \"MarkAsRead\", \"MoveToFolder\", \"RSS\", \"Conversation History\", \"Archive\"),\n    Forwards = Details has_any (\"ForwardTo\", \"RedirectTo\", \"ForwardAsAttachmentTo\", \"ForwardingSmtpAddress\", \"ForwardingAddress\"),\n    FinanceKeywords = Details has_any (\"invoice\", \"payment\", \"wire\", \"bank\", \"banking\", \"remittance\", \"ACH\", \"payroll\", \"W-2\", \"transfer\", \"overdue\", \"statement\"),\n    ObfuscatedName = isnotempty(RuleName) and (strlen(trim(\" \", RuleName)) <= 2 or RuleName matches regex \"^[^A-Za-z0-9]+$\")\n| where HidesMail or Forwards\n| project RuleTime = TimeGenerated, User, ActionType, RuleName, RuleIP = IPAddress, RuleCountry = CountryCode,\n    HidesMail, Forwards, FinanceKeywords, ObfuscatedName, Details;\nlet S1 = Risky\n| join kind=inner Rules on User\n| where RuleTime between (RiskTime .. (RiskTime + 24h))\n| summarize RiskTime = min(RiskTime), RiskSources = make_set(RiskDetail, 5), RiskIPs = make_set(RiskIP, 5), SameIP = countif(RuleIP == RiskIP) > 0\n    by User, SeqTime = RuleTime, ActionType, RuleName, RuleIP, RuleCountry, HidesMail, Forwards, FinanceKeywords, ObfuscatedName, Details\n| where SeqTime {TimeRange}\n| extend Score = 1 + 2 * toint(Forwards) + 2 * toint(FinanceKeywords) + 2 * toint(ObfuscatedName) + 2 * toint(SameIP);\nlet S2 = AuditLogs\n| where TimeGenerated {TimeRange}\n| where Result =~ \"success\"\n| where OperationName in~ (\"User registered security info\", \"User registered all required security info\", \"User changed default security info\",\n    \"Register device\", \"Add device\", \"Add registered owner to device\", \"Add registered users to device\")\n| extend User = tolower(coalesce(tostring(InitiatedBy.user.userPrincipalName), tostring(TargetResources[0].userPrincipalName), tostring(TargetResources[1].userPrincipalName)))\n| project SeqTime = TimeGenerated, User, OperationName, ActorIP = tostring(InitiatedBy.user.ipAddress), Target = tostring(TargetResources[0].displayName), ResultReason\n| join kind=inner Risky on User\n| where SeqTime between (RiskTime .. (RiskTime + 24h))\n| summarize RiskTime = min(RiskTime), RiskSources = make_set(RiskDetail, 5), RiskIPs = make_set(RiskIP, 5), SameIP = countif(ActorIP == RiskIP) > 0\n    by User, SeqTime, OperationName, ActorIP, Target, ResultReason;\nlet S3 = AuditLogs\n| where TimeGenerated {TimeRange}\n| where Result =~ \"success\" and OperationName in~ (\"Consent to application\")\n| extend User = tolower(tostring(InitiatedBy.user.userPrincipalName))\n| extend Props = tostring(TargetResources[0].modifiedProperties)\n| project SeqTime = TimeGenerated, User, App = tostring(TargetResources[0].displayName), ActorIP = tostring(InitiatedBy.user.ipAddress),\n    AdminConsent = Props has \"IsAdminConsent\" and Props has \"True\", Permissions = extract(@\"Scope:\\s*([^,\\]]+)\", 1, Props)\n| join kind=inner Risky on User\n| where SeqTime between (RiskTime .. (RiskTime + 24h))\n| summarize RiskTime = min(RiskTime), RiskSources = make_set(RiskDetail, 5), RiskIPs = make_set(RiskIP, 5)\n    by User, SeqTime, App, ActorIP, AdminConsent, Permissions;\nlet S4 = Email\n| where EmailDirection in (\"Outbound\", \"Intra-org\")\n| summarize Messages = count(), Recipients = dcount(RecipientEmailAddress), External = dcountif(RecipientEmailAddress, EmailDirection == \"Outbound\"),\n    Flagged = countif(isnotempty(ThreatTypes)), Subjects = make_set(Subject, 5), SeqTime = min(TimeGenerated)\n    by User = tolower(SenderFromAddress), Hour = bin(TimeGenerated, 1h)\n| where Recipients >= 50 or Flagged >= 5\n| join kind=inner Risky on User\n| where SeqTime between (RiskTime .. (RiskTime + 24h))\n| summarize RiskTime = min(RiskTime), RiskSources = make_set(RiskDetail, 5) by User, SeqTime, Messages, Recipients, External, Flagged, Subjects = tostring(Subjects);\nlet S5 = CloudAppEvents\n| where TimeGenerated {TimeRange}\n| where ActionType in (\"FileDownloaded\", \"FileSyncDownloadedFull\", \"AnonymousLinkCreated\", \"SharingInvitationCreated\", \"SharingSet\", \"CompanyLinkCreated\")\n| extend User = tolower(tostring(RawEventData.UserId))\n| summarize Downloads = countif(ActionType startswith \"File\"), Shares = countif(not(ActionType startswith \"File\")), Files = dcount(ObjectName),\n    SampleFiles = make_set(ObjectName, 5), IPs = make_set(IPAddress, 5), SeqTime = min(TimeGenerated) by User, Hour = bin(TimeGenerated, 1h)\n| where Downloads >= 100 or Shares >= 20\n| join kind=inner Risky on User\n| where SeqTime between (RiskTime .. (RiskTime + 24h))\n| summarize RiskTime = min(RiskTime), RiskSources = make_set(RiskDetail, 5) by User, SeqTime, Downloads, Shares, Files, SampleFiles = tostring(SampleFiles), IPs = tostring(IPs);\nlet S6 = Email\n| where EmailDirection == \"Outbound\" and Subject has_any (\"invoice\", \"payment\", \"wire\", \"bank\", \"banking\", \"remittance\", \"ACH\", \"payroll\", \"W-2\", \"transfer\", \"overdue\", \"statement\")\n| project SeqTime = TimeGenerated, User = tolower(SenderFromAddress), RecipientEmailAddress, Subject, NetworkMessageId\n| join kind=inner (Rules | where FinanceKeywords or ObfuscatedName or Details has_any (\"RSS\", \"Conversation History\") or Forwards) on User\n| where SeqTime between (RuleTime .. (RuleTime + 72h))\n| summarize RuleTime = min(RuleTime), RuleNames = make_set(RuleName, 5), RuleDetails = take_any(Details), Recipients = make_set(RecipientEmailAddress, 10), Subjects = make_set(Subject, 5),\n    SeqTime = min(SeqTime) by User;\nlet Att = EmailAttachmentInfo\n| where TimeGenerated {TimeRange}\n| where isnotempty(ThreatTypes) or FileType in~ (\"html\", \"htm\", \"svg\", \"iso\", \"img\", \"vhd\", \"vhdx\", \"lnk\", \"js\", \"vbs\", \"hta\", \"wsf\", \"one\", \"cab\", \"msi\")\n| join kind=inner (Email | where EmailDirection == \"Inbound\" and DeliveryAction == \"Delivered\" | project NetworkMessageId, RecipientEmailAddress, Subject) on NetworkMessageId, RecipientEmailAddress\n| project MailTime = TimeGenerated, User = tolower(RecipientEmailAddress), SenderFromAddress, Subject, AttachName = FileName, SHA256, AttThreat = ThreatTypes;\nlet Landed = DeviceFileEvents\n| where TimeGenerated {TimeRange}\n| where SHA256 in ((Att | distinct SHA256))\n| project LandTime = TimeGenerated, SHA256, DeviceId, DeviceName, FolderPath, LandedBy = InitiatingProcessFileName;\nlet Exec = DeviceProcessEvents\n| where TimeGenerated {TimeRange}\n| where DeviceId in ((Landed | distinct DeviceId)) and FileName in~ (\"powershell.exe\", \"pwsh.exe\", \"cmd.exe\", \"wscript.exe\", \"cscript.exe\", \"mshta.exe\", \"rundll32.exe\", \"regsvr32.exe\", \"msiexec.exe\", \"curl.exe\", \"bitsadmin.exe\", \"certutil.exe\")\n| project SeqTime = TimeGenerated, DeviceId, Process = FileName, ProcessCommandLine, Parent = InitiatingProcessFileName;\nlet S7 = Att\n| join kind=inner Landed on SHA256\n| where LandTime between (MailTime .. (MailTime + 24h))\n| join kind=inner Exec on DeviceId\n| where SeqTime between (LandTime .. (LandTime + 1h))\n| where ProcessCommandLine contains AttachName or Parent in~ (\"outlook.exe\", \"olk.exe\", \"explorer.exe\")\n| summarize SeqTime = min(SeqTime), Processes = make_set(Process, 5), CommandLines = make_set(ProcessCommandLine, 3)\n    by User, MailTime, SenderFromAddress, Subject, AttachName, AttThreat, LandTime, DeviceName, FolderPath;\nlet S8 = UrlClickEvents\n| where TimeGenerated {TimeRange}\n| where ThreatTypes has \"Phish\" or tostring(IsClickedThrough) in (\"1\", \"true\", \"True\")\n| project ClickTime = TimeGenerated, User = tolower(AccountUpn), Url\n| join kind=inner Risky on User\n| where RiskTime between ((ClickTime - 5m) .. (ClickTime + 2h))\n| join kind=inner Rules on User\n| where RuleTime between (RiskTime .. (RiskTime + 24h))\n| summarize ClickTime = min(ClickTime), Urls = make_set(Url, 3), RiskTime = min(RiskTime), RiskSources = make_set(RiskDetail, 5),\n    SeqTime = min(RuleTime), RuleNames = make_set(RuleName, 5), RuleIPs = make_set(RuleIP, 5) by User\n| where SeqTime {TimeRange};\nlet Resets = AuditLogs\n| where TimeGenerated {TimeRange}\n| where Result =~ \"success\"\n| where OperationName in~ (\"Reset password (by admin)\", \"Reset user password\", \"Admin registered security info\", \"Admin deleted security info\",\n    \"Admin updated security info\", \"Delete user registered security info\", \"Update StsRefreshTokenValidFrom Timestamp\")\n| extend User = tolower(tostring(TargetResources[0].userPrincipalName))\n| where isnotempty(User)\n| project ResetTime = TimeGenerated, User, Operation = OperationName, ResetBy = coalesce(tostring(InitiatedBy.user.userPrincipalName), tostring(InitiatedBy.app.displayName));\nlet ResetUsers = Resets | distinct User;\nlet Hist = SigninLogs\n| where TimeGenerated > ago(120d)\n| where ResultType == \"0\" and tolower(UserPrincipalName) in (ResetUsers)\n| project T = TimeGenerated, User = tolower(UserPrincipalName), Country = tostring(LocationDetails.countryOrRegion), IPAddress, AppDisplayName;\nlet Prior = Resets | join kind=inner Hist on User | where T between ((ResetTime - 30d) .. ResetTime) | summarize PriorCountries = make_set(Country) by User, ResetTime;\nlet S9 = Resets\n| join kind=inner Hist on User\n| where T between (ResetTime .. (ResetTime + 24h))\n| join kind=leftouter Prior on User, ResetTime\n| where isnotempty(Country) and (isnull(PriorCountries) or not(set_has_element(PriorCountries, Country)))\n| summarize SeqTime = min(T), NewCountries = make_set(Country), IPs = make_set(IPAddress, 5), Apps = make_set(AppDisplayName, 5)\n    by User, ResetTime, Operation, ResetBy, PriorCountries = tostring(PriorCountries);\nlet TeamsContact10 = union isfuzzy=true\n    (CallActivityEvents\n    | where TimeGenerated >= datetime_add('day', -1, todatetime('{TimeRange:start}'))\n    | where (isnotempty(ActivityInitiatorAccountType) and ActivityInitiatorAccountType !~ \"Entra\")\n        or (isnotempty(ActivityInitiatorTenantDisplayName) and isnotempty(ActivityRecipientTenantDisplayName) and ActivityInitiatorTenantDisplayName != ActivityRecipientTenantDisplayName)\n    | project ContactTime = TimeGenerated, User = tolower(ActivityRecipientUpn), Channel = \"Teams call\",\n        Caller = coalesce(ActivityInitiatorUpn, ActivityInitiatorPhoneNumber, ActivityInitiatorDisplayName), CallerTenant = coalesce(ActivityInitiatorTenantDisplayName, ActivityInitiatorAccountType)),\n    (MessageEvents\n    | where TimeGenerated >= datetime_add('day', -1, todatetime('{TimeRange:start}'))\n    | where IsExternalThread == true\n    | mv-expand R = RecipientDetails\n    | project ContactTime = TimeGenerated, User = tolower(tostring(R.RecipientSmtpAddress)), Channel = \"Teams chat\",\n        Caller = SenderEmailAddress, CallerTenant = tostring(split(SenderEmailAddress, \"@\")[1])),\n    (datatable(ContactTime: datetime, User: string, Channel: string, Caller: string, CallerTenant: string)[])\n| where isnotempty(User);\nlet Rmm10 = DeviceProcessEvents\n| where TimeGenerated >= datetime_add('day', -1, todatetime('{TimeRange:start}'))\n| where FileName in~ (\"quickassist.exe\",\"anydesk.exe\",\"teamviewer.exe\",\"screenconnect.clientservice.exe\",\"screenconnect.windowsclient.exe\",\"rustdesk.exe\",\"splashtop.exe\",\"srservice.exe\",\"zaservice.exe\",\"rutserv.exe\",\"supremo.exe\",\"client32.exe\",\"atera_agent.exe\",\"dwagent.exe\")\n| project RmmTime = TimeGenerated, User = tolower(coalesce(AccountUpn, InitiatingProcessAccountUpn)), DeviceId, DeviceName, RmmTool = FileName;\nlet Payload10 = union isfuzzy=true\n    (DeviceProcessEvents\n    | where TimeGenerated {TimeRange}\n    | where (FileName =~ \"msiexec.exe\" and (ProcessCommandLine matches regex @\"(?i)https?://\"\n            or (ProcessCommandLine has_any (\"/qn\", \"/quiet\", \"-qn\") and InitiatingProcessFileName in~ (\"powershell.exe\", \"pwsh.exe\", \"cmd.exe\"))))\n        or ((FileName =~ \"node.exe\" or ProcessVersionInfoOriginalFileName =~ \"node.exe\") and FolderPath contains @\"\\AppData\\\")\n    | project PayloadTime = TimeGenerated, DeviceId, Step = iff(FileName =~ \"msiexec.exe\", \"Silent MSI install\", \"Node.js from AppData\"),\n        Evidence = strcat(FileName, \" | \", ProcessCommandLine)),\n    (DeviceRegistryEvents\n    | where TimeGenerated {TimeRange}\n    | where ActionType == \"RegistryValueSet\" and RegistryKey contains @\"\\CurrentVersion\\Run\" and RegistryValueName contains \"EdgeUpdate\"\n        and RegistryValueData has_any (\"AppData\", \"node\", \".js\", \".tmp\", \".dat\", \".bin\", \".cfg\", \".ini\")\n    | project PayloadTime = TimeGenerated, DeviceId, Step = \"EdgeUpdate Run-key persistence\", Evidence = strcat(RegistryValueName, \" = \", RegistryValueData)),\n    (DeviceFileEvents\n    | where TimeGenerated {TimeRange}\n    | where FolderPath contains @\"\\Start Menu\\Programs\\Startup\" and FileName contains \"EdgeUpdate\"\n    | project PayloadTime = TimeGenerated, DeviceId, Step = \"EdgeUpdate Startup shortcut\", Evidence = FolderPath),\n    (datatable(PayloadTime: datetime, DeviceId: string, Step: string, Evidence: string)[]);\nlet S10 = TeamsContact10\n| join kind=inner Rmm10 on User\n| where RmmTime between (ContactTime .. (ContactTime + 4h))\n| summarize ContactTime = min(ContactTime), Channels = make_set(Channel), Callers = make_set(Caller, 5), CallerTenants = make_set(CallerTenant, 5)\n    by User, DeviceId, DeviceName, RmmTool, RmmTime\n| join kind=inner Payload10 on DeviceId\n| where PayloadTime between (RmmTime .. (RmmTime + 4h))\n| summarize SeqTime = min(PayloadTime), Steps = make_set(Step), Evidence = make_set(Evidence, 5), ContactTime = min(ContactTime), RmmTime = min(RmmTime),\n    RmmTools = make_set(RmmTool), Channels = take_any(tostring(Channels)), Callers = take_any(tostring(Callers)), CallerTenants = take_any(tostring(CallerTenants))\n    by User, DeviceName;\nlet Deepfake11 = union isfuzzy=true\n    (SyntheticMediaDetectionEvents\n    | where TimeGenerated {TimeRange}\n    | where IsMalicious == true or Severity =~ \"High\"\n    | project DetTime = TimeGenerated, CallId = SourceId, DetectedUserDisplayName, Severity, Modality, Provider = DetectionProviderName, Meeting = SourceContextName),\n    (datatable(DetTime: datetime, CallId: string, DetectedUserDisplayName: string, Severity: string, Modality: string, Provider: string, Meeting: string)[]);\nlet Participants11 = union isfuzzy=true\n    (CallActivityEvents\n    | where TimeGenerated >= datetime_add('day', -1, todatetime('{TimeRange:start}'))\n    | where CallId in ((Deepfake11 | distinct CallId))\n    | extend P = pack_array(bag_pack(\"u\", ActivityInitiatorUpn, \"t\", ActivityInitiatorAccountType, \"n\", ActivityInitiatorDisplayName),\n        bag_pack(\"u\", ActivityRecipientUpn, \"t\", ActivityRecipientAccountType, \"n\", ActivityRecipientDisplayName))\n    | mv-expand P\n    | project CallId, User = tolower(tostring(P.u)), AccountType = tostring(P.t), ParticipantName = tostring(P.n)\n    | where isnotempty(User) and AccountType =~ \"Entra\"\n    | distinct CallId, User, ParticipantName),\n    (datatable(CallId: string, User: string, ParticipantName: string)[]);\nlet FollowUps11 = union isfuzzy=true\n    (Risky | project FTime = RiskTime, User, Step = RiskSource, Detail = RiskDetail),\n    (Rules | project FTime = RuleTime, User, Step = \"Inbox/forwarding rule\", Detail = coalesce(RuleName, ActionType)),\n    (AuditLogs\n    | where TimeGenerated {TimeRange}\n    | where Result =~ \"success\" and OperationName in~ (\"User registered security info\", \"User changed default security info\", \"Admin registered security info\", \"Reset password (by admin)\", \"Reset user password\")\n    | project FTime = TimeGenerated, User = tolower(coalesce(tostring(TargetResources[0].userPrincipalName), tostring(InitiatedBy.user.userPrincipalName))),\n        Step = \"MFA or password change\", Detail = OperationName),\n    (Email\n    | where EmailDirection == \"Outbound\" and Subject has_any (\"invoice\", \"payment\", \"wire\", \"bank\", \"banking\", \"remittance\", \"ACH\", \"payroll\", \"W-2\", \"transfer\", \"overdue\", \"statement\")\n    | project FTime = TimeGenerated, User = tolower(SenderFromAddress), Step = \"Finance mail sent externally\", Detail = Subject);\nlet S11 = Deepfake11\n| join kind=inner Participants11 on CallId\n| where ParticipantName != DetectedUserDisplayName\n| join kind=inner FollowUps11 on User\n| where FTime between (DetTime .. (DetTime + 24h))\n| summarize SeqTime = min(FTime), Steps = make_set(Step), Details = make_set(Detail, 5)\n    by User, DetTime, CallId, Meeting, DetectedUserDisplayName, Severity, Modality, Provider;\nlet Hints = union isfuzzy=true\n    (AADUserRiskEvents\n    | where TimeGenerated >= datetime_add('day', -3, todatetime('{TimeRange:start}'))\n    | where RiskEventType =~ \"nationStateIP\"\n    | project HintIP = IpAddress, Hint = \"Entra ID Protection: nation-state IP\"),\n    (SigninLogs\n    | where TimeGenerated >= datetime_add('hour', -1, todatetime('{TimeRange:start}'))\n    | where UserAgent has_any (\"artex-enrich/\", \"norma/\")\n    | project HintIP = IPAddress, Hint = strcat(\"Tool user agent: \", UserAgent)),\n    (datatable(HintIP: string, Hint: string)[\n        \"91.92.240.238\", \"MSTIC IOC: ARTEX infrastructure\", \"85.11.168.45\", \"MSTIC IOC: ARTEX infrastructure\",\n        \"178.16.54.129\", \"MSTIC IOC: ARTEX infrastructure\", \"31.77.229.35\", \"MSTIC IOC: ARTEX infrastructure\",\n        \"85.11.167.52\", \"MSTIC IOC: ARTEX C2\", \"199.19.95.66\", \"MSTIC IOC: WISP infrastructure\",\n        \"199.19.95.67\", \"MSTIC IOC: WISP infrastructure\", \"199.19.95.68\", \"MSTIC IOC: WISP infrastructure\"])\n| where isnotempty(HintIP)\n| summarize Hints = make_set(Hint, 5) by HintIP;\nlet Burst12 = SigninLogs\n| where TimeGenerated >= datetime_add('hour', -1, todatetime('{TimeRange:start}'))\n| where ResultType in (\"50126\", \"50053\", \"50055\", \"50056\", \"50057\", \"50034\")\n| summarize FailedUsers = dcount(UserPrincipalName), Failures = count(), BurstStart = min(TimeGenerated), BurstEnd = max(TimeGenerated) by IPAddress, Win = bin(TimeGenerated, 10m)\n| where FailedUsers >= 10 or Failures >= 30\n| summarize BurstStart = min(BurstStart), BurstEnd = max(BurstEnd), FailedUsers = max(FailedUsers), Failures = sum(Failures) by IPAddress;\nlet Login12 = SigninLogs\n| where TimeGenerated >= datetime_add('hour', -1, todatetime('{TimeRange:start}'))\n| where ResultType == \"0\" and IPAddress in ((Burst12 | distinct IPAddress))\n| project LoginTime = TimeGenerated, User = tolower(UserPrincipalName), IPAddress, Country = tostring(LocationDetails.countryOrRegion), AppDisplayName, UserAgent\n| join kind=inner Burst12 on IPAddress\n| where LoginTime between (BurstStart .. (BurstEnd + 1h))\n| summarize LoginTime = min(LoginTime), Apps = make_set(AppDisplayName, 5), UserAgent = take_any(UserAgent), Country = take_any(Country)\n    by User, IPAddress, BurstStart, FailedUsers, Failures;\nlet Actions12 = union isfuzzy=true\n    (Rules | project ActTime = RuleTime, User, Action = \"Inbox/forwarding rule\", Detail = coalesce(RuleName, ActionType)),\n    (AuditLogs\n    | where TimeGenerated >= datetime_add('hour', -1, todatetime('{TimeRange:start}'))\n    | where Result =~ \"success\"\n    | extend Action = case(OperationName =~ \"Add service principal credentials\" or OperationName has \"Certificates and secrets\", \"App credential added\",\n        OperationName in~ (\"Add member to role\", \"Add eligible member to role\", \"Add app role assignment to service principal\"), \"Role assignment\",\n        OperationName =~ \"Consent to application\", \"OAuth consent\",\n        OperationName in~ (\"User registered security info\", \"User registered all required security info\", \"User changed default security info\"), \"MFA registration\", \"\")\n    | where isnotempty(Action)\n    | project ActTime = TimeGenerated, User = tolower(tostring(InitiatedBy.user.userPrincipalName)), Action, Detail = strcat(OperationName, \": \", tostring(TargetResources[0].displayName))),\n    (CloudAppEvents\n    | where TimeGenerated >= datetime_add('hour', -1, todatetime('{TimeRange:start}'))\n    | where ActionType == \"MailItemsAccessed\"\n    | extend User = tolower(tostring(RawEventData.UserId))\n    | summarize ActTime = min(TimeGenerated), Items = count() by User, bin(TimeGenerated, 15m)\n    | project ActTime, User, Action = \"Mail access\", Detail = strcat(Items, \" MailItemsAccessed events\"))\n| where isnotempty(User);\nlet S12 = Login12\n| join kind=inner Actions12 on User\n| where ActTime between (LoginTime .. (LoginTime + 15m))\n| summarize SeqTime = min(ActTime), Actions = make_set(Action), Details = make_set(Detail, 10), Steps = dcount(Action)\n    by User, IPAddress, LoginTime, Country, UserAgent, Apps = tostring(Apps), BurstStart, FailedUsers, Failures\n| where Steps >= 2 and SeqTime {TimeRange}\n| join kind=leftouter Hints on $left.IPAddress == $right.HintIP\n| extend ToolUserAgent = UserAgent has_any (\"artex-enrich/\", \"norma/\"), MinutesBurstToLogin = datetime_diff('minute', LoginTime, BurstStart)\n| extend Score = Steps + 2 * toint(coalesce(array_length(Hints), 0) > 0 or coalesce(ToolUserAgent, false))\n| project-away HintIP;\nunion isfuzzy=true\n    (S1 | project User, SeqTime, Sequence = \"S1 Risky sign-in -> inbox rule\"),\n    (S2 | project User, SeqTime, Sequence = \"S2 Risky sign-in -> MFA/device registration\"),\n    (S3 | project User, SeqTime, Sequence = \"S3 Risky sign-in -> OAuth consent\"),\n    (S4 | project User, SeqTime, Sequence = \"S4 Risky sign-in -> mail burst\"),\n    (S5 | project User, SeqTime, Sequence = \"S5 Risky sign-in -> mass download/share\"),\n    (S6 | project User, SeqTime, Sequence = \"S6 Inbox rule -> finance mail out\"),\n    (S7 | project User, SeqTime, Sequence = \"S7 Attachment -> device execution\"),\n    (S8 | project User, SeqTime, Sequence = \"S8 Phish click -> risky sign-in -> rule\"),\n    (S9 | project User, SeqTime, Sequence = \"S9 Help-desk reset -> new country\"),\n    (S10 | project User, SeqTime, Sequence = \"S10 External Teams contact -> remote tool -> payload\"),\n    (S11 | project User, SeqTime, Sequence = \"S11 Deepfake call -> account or payment change\"),\n    (S12 | project User, SeqTime, Sequence = \"S12 Spray burst -> login -> rapid takeover\")\n| summarize Value = dcount(User) by Anomaly = Sequence\n| extend Unit = \"users\"\n| order by Anomaly asc",
               "size": 3,
               "title": "Users per sequence",
               "queryType": 0,
@@ -1427,13 +1570,13 @@
                 "durationMs": 7776000000
               }
             },
-            "name": "query-62"
+            "name": "query-71"
           },
           {
             "type": 3,
             "content": {
               "version": "KqlItem/1.0",
-              "query": "let Email = EmailEvents\n| where TimeGenerated {TimeRange}\n| summarize arg_max(TimeGenerated, *) by NetworkMessageId, RecipientEmailAddress;\nlet Risky = union isfuzzy=true\n    (SigninLogs\n    | where TimeGenerated >= datetime_add('day', -3, todatetime('{TimeRange:start}'))\n    | where ResultType == \"0\" and (RiskLevelDuringSignIn in~ (\"medium\", \"high\") or RiskLevelAggregated in~ (\"medium\", \"high\"))\n    | project RiskTime = TimeGenerated, User = tolower(UserPrincipalName), RiskIP = IPAddress, RiskCountry = tostring(LocationDetails.countryOrRegion),\n        RiskSource = \"Risky sign-in\", RiskDetail = strcat(AppDisplayName, \" (\", RiskLevelDuringSignIn, \")\")),\n    (AADUserRiskEvents\n    | where TimeGenerated >= datetime_add('day', -3, todatetime('{TimeRange:start}'))\n    | where RiskLevel in~ (\"medium\", \"high\")\n    | project RiskTime = coalesce(DetectedDateTime, TimeGenerated), User = tolower(UserPrincipalName), RiskIP = IpAddress, RiskCountry = tostring(Location.countryOrRegion),\n        RiskSource = \"Risk detection\", RiskDetail = strcat(RiskEventType, \" (\", RiskLevel, \")\"))\n| where isnotempty(User);\nlet Rules = CloudAppEvents\n| where TimeGenerated >= datetime_add('day', -3, todatetime('{TimeRange:start}'))\n| where ActionType in (\"New-InboxRule\", \"Set-InboxRule\", \"UpdateInboxRules\", \"Set-Mailbox\")\n| extend PList = array_concat(iff(isnull(RawEventData.Parameters), dynamic([]), todynamic(RawEventData.Parameters)),\n    iff(isnull(RawEventData.OperationProperties), dynamic([]), todynamic(RawEventData.OperationProperties)))\n| extend Details = tostring(PList), User = tolower(tostring(RawEventData.UserId))\n| where ActionType != \"Set-Mailbox\" or Details has_any (\"ForwardingSmtpAddress\", \"ForwardingAddress\", \"DeliverToMailboxAndForward\")\n| mv-apply p = PList on (summarize Bag = make_bag(bag_pack(tostring(p.Name), tostring(p.Value))))\n| extend RuleName = coalesce(tostring(Bag.Name), tostring(Bag.RuleName))\n| extend HidesMail = Details has_any (\"DeleteMessage\", \"SoftDeleteMessage\", \"MarkAsRead\", \"MoveToFolder\", \"RSS\", \"Conversation History\", \"Archive\"),\n    Forwards = Details has_any (\"ForwardTo\", \"RedirectTo\", \"ForwardAsAttachmentTo\", \"ForwardingSmtpAddress\", \"ForwardingAddress\"),\n    FinanceKeywords = Details has_any (\"invoice\", \"payment\", \"wire\", \"bank\", \"banking\", \"remittance\", \"ACH\", \"payroll\", \"W-2\", \"transfer\", \"overdue\", \"statement\"),\n    ObfuscatedName = isnotempty(RuleName) and (strlen(trim(\" \", RuleName)) <= 2 or RuleName matches regex \"^[^A-Za-z0-9]+$\")\n| where HidesMail or Forwards\n| project RuleTime = TimeGenerated, User, ActionType, RuleName, RuleIP = IPAddress, RuleCountry = CountryCode,\n    HidesMail, Forwards, FinanceKeywords, ObfuscatedName, Details;\nlet S1 = Risky\n| join kind=inner Rules on User\n| where RuleTime between (RiskTime .. (RiskTime + 24h))\n| summarize RiskTime = min(RiskTime), RiskSources = make_set(RiskDetail, 5), RiskIPs = make_set(RiskIP, 5), SameIP = countif(RuleIP == RiskIP) > 0\n    by User, SeqTime = RuleTime, ActionType, RuleName, RuleIP, RuleCountry, HidesMail, Forwards, FinanceKeywords, ObfuscatedName, Details\n| where SeqTime {TimeRange}\n| extend Score = 1 + 2 * toint(Forwards) + 2 * toint(FinanceKeywords) + 2 * toint(ObfuscatedName) + 2 * toint(SameIP);\nlet S2 = AuditLogs\n| where TimeGenerated {TimeRange}\n| where Result =~ \"success\"\n| where OperationName in~ (\"User registered security info\", \"User registered all required security info\", \"User changed default security info\",\n    \"Register device\", \"Add device\", \"Add registered owner to device\", \"Add registered users to device\")\n| extend User = tolower(coalesce(tostring(InitiatedBy.user.userPrincipalName), tostring(TargetResources[0].userPrincipalName), tostring(TargetResources[1].userPrincipalName)))\n| project SeqTime = TimeGenerated, User, OperationName, ActorIP = tostring(InitiatedBy.user.ipAddress), Target = tostring(TargetResources[0].displayName), ResultReason\n| join kind=inner Risky on User\n| where SeqTime between (RiskTime .. (RiskTime + 24h))\n| summarize RiskTime = min(RiskTime), RiskSources = make_set(RiskDetail, 5), RiskIPs = make_set(RiskIP, 5), SameIP = countif(ActorIP == RiskIP) > 0\n    by User, SeqTime, OperationName, ActorIP, Target, ResultReason;\nlet S3 = AuditLogs\n| where TimeGenerated {TimeRange}\n| where Result =~ \"success\" and OperationName in~ (\"Consent to application\")\n| extend User = tolower(tostring(InitiatedBy.user.userPrincipalName))\n| extend Props = tostring(TargetResources[0].modifiedProperties)\n| project SeqTime = TimeGenerated, User, App = tostring(TargetResources[0].displayName), ActorIP = tostring(InitiatedBy.user.ipAddress),\n    AdminConsent = Props has \"IsAdminConsent\" and Props has \"True\", Permissions = extract(@\"Scope:\\s*([^,\\]]+)\", 1, Props)\n| join kind=inner Risky on User\n| where SeqTime between (RiskTime .. (RiskTime + 24h))\n| summarize RiskTime = min(RiskTime), RiskSources = make_set(RiskDetail, 5), RiskIPs = make_set(RiskIP, 5)\n    by User, SeqTime, App, ActorIP, AdminConsent, Permissions;\nlet S4 = Email\n| where EmailDirection in (\"Outbound\", \"Intra-org\")\n| summarize Messages = count(), Recipients = dcount(RecipientEmailAddress), External = dcountif(RecipientEmailAddress, EmailDirection == \"Outbound\"),\n    Flagged = countif(isnotempty(ThreatTypes)), Subjects = make_set(Subject, 5), SeqTime = min(TimeGenerated)\n    by User = tolower(SenderFromAddress), Hour = bin(TimeGenerated, 1h)\n| where Recipients >= 50 or Flagged >= 5\n| join kind=inner Risky on User\n| where SeqTime between (RiskTime .. (RiskTime + 24h))\n| summarize RiskTime = min(RiskTime), RiskSources = make_set(RiskDetail, 5) by User, SeqTime, Messages, Recipients, External, Flagged, Subjects = tostring(Subjects);\nlet S5 = CloudAppEvents\n| where TimeGenerated {TimeRange}\n| where ActionType in (\"FileDownloaded\", \"FileSyncDownloadedFull\", \"AnonymousLinkCreated\", \"SharingInvitationCreated\", \"SharingSet\", \"CompanyLinkCreated\")\n| extend User = tolower(tostring(RawEventData.UserId))\n| summarize Downloads = countif(ActionType startswith \"File\"), Shares = countif(not(ActionType startswith \"File\")), Files = dcount(ObjectName),\n    SampleFiles = make_set(ObjectName, 5), IPs = make_set(IPAddress, 5), SeqTime = min(TimeGenerated) by User, Hour = bin(TimeGenerated, 1h)\n| where Downloads >= 100 or Shares >= 20\n| join kind=inner Risky on User\n| where SeqTime between (RiskTime .. (RiskTime + 24h))\n| summarize RiskTime = min(RiskTime), RiskSources = make_set(RiskDetail, 5) by User, SeqTime, Downloads, Shares, Files, SampleFiles = tostring(SampleFiles), IPs = tostring(IPs);\nlet S6 = Email\n| where EmailDirection == \"Outbound\" and Subject has_any (\"invoice\", \"payment\", \"wire\", \"bank\", \"banking\", \"remittance\", \"ACH\", \"payroll\", \"W-2\", \"transfer\", \"overdue\", \"statement\")\n| project SeqTime = TimeGenerated, User = tolower(SenderFromAddress), RecipientEmailAddress, Subject, NetworkMessageId\n| join kind=inner (Rules | where FinanceKeywords or ObfuscatedName or Details has_any (\"RSS\", \"Conversation History\") or Forwards) on User\n| where SeqTime between (RuleTime .. (RuleTime + 72h))\n| summarize RuleTime = min(RuleTime), RuleNames = make_set(RuleName, 5), RuleDetails = take_any(Details), Recipients = make_set(RecipientEmailAddress, 10), Subjects = make_set(Subject, 5),\n    SeqTime = min(SeqTime) by User;\nlet Att = EmailAttachmentInfo\n| where TimeGenerated {TimeRange}\n| where isnotempty(ThreatTypes) or FileType in~ (\"html\", \"htm\", \"svg\", \"iso\", \"img\", \"vhd\", \"vhdx\", \"lnk\", \"js\", \"vbs\", \"hta\", \"wsf\", \"one\", \"cab\", \"msi\")\n| join kind=inner (Email | where EmailDirection == \"Inbound\" and DeliveryAction == \"Delivered\" | project NetworkMessageId, RecipientEmailAddress, Subject) on NetworkMessageId, RecipientEmailAddress\n| project MailTime = TimeGenerated, User = tolower(RecipientEmailAddress), SenderFromAddress, Subject, AttachName = FileName, SHA256, AttThreat = ThreatTypes;\nlet Landed = DeviceFileEvents\n| where TimeGenerated {TimeRange}\n| where SHA256 in ((Att | distinct SHA256))\n| project LandTime = TimeGenerated, SHA256, DeviceId, DeviceName, FolderPath, LandedBy = InitiatingProcessFileName;\nlet Exec = DeviceProcessEvents\n| where TimeGenerated {TimeRange}\n| where DeviceId in ((Landed | distinct DeviceId)) and FileName in~ (\"powershell.exe\", \"pwsh.exe\", \"cmd.exe\", \"wscript.exe\", \"cscript.exe\", \"mshta.exe\", \"rundll32.exe\", \"regsvr32.exe\", \"msiexec.exe\", \"curl.exe\", \"bitsadmin.exe\", \"certutil.exe\")\n| project SeqTime = TimeGenerated, DeviceId, Process = FileName, ProcessCommandLine, Parent = InitiatingProcessFileName;\nlet S7 = Att\n| join kind=inner Landed on SHA256\n| where LandTime between (MailTime .. (MailTime + 24h))\n| join kind=inner Exec on DeviceId\n| where SeqTime between (LandTime .. (LandTime + 1h))\n| where ProcessCommandLine contains AttachName or Parent in~ (\"outlook.exe\", \"olk.exe\", \"explorer.exe\")\n| summarize SeqTime = min(SeqTime), Processes = make_set(Process, 5), CommandLines = make_set(ProcessCommandLine, 3)\n    by User, MailTime, SenderFromAddress, Subject, AttachName, AttThreat, LandTime, DeviceName, FolderPath;\nlet S8 = UrlClickEvents\n| where TimeGenerated {TimeRange}\n| where ThreatTypes has \"Phish\" or tostring(IsClickedThrough) in (\"1\", \"true\", \"True\")\n| project ClickTime = TimeGenerated, User = tolower(AccountUpn), Url\n| join kind=inner Risky on User\n| where RiskTime between ((ClickTime - 5m) .. (ClickTime + 2h))\n| join kind=inner Rules on User\n| where RuleTime between (RiskTime .. (RiskTime + 24h))\n| summarize ClickTime = min(ClickTime), Urls = make_set(Url, 3), RiskTime = min(RiskTime), RiskSources = make_set(RiskDetail, 5),\n    SeqTime = min(RuleTime), RuleNames = make_set(RuleName, 5), RuleIPs = make_set(RuleIP, 5) by User\n| where SeqTime {TimeRange};\nlet Resets = AuditLogs\n| where TimeGenerated {TimeRange}\n| where Result =~ \"success\"\n| where OperationName in~ (\"Reset password (by admin)\", \"Reset user password\", \"Admin registered security info\", \"Admin deleted security info\",\n    \"Admin updated security info\", \"Delete user registered security info\", \"Update StsRefreshTokenValidFrom Timestamp\")\n| extend User = tolower(tostring(TargetResources[0].userPrincipalName))\n| where isnotempty(User)\n| project ResetTime = TimeGenerated, User, Operation = OperationName, ResetBy = coalesce(tostring(InitiatedBy.user.userPrincipalName), tostring(InitiatedBy.app.displayName));\nlet ResetUsers = Resets | distinct User;\nlet Hist = SigninLogs\n| where TimeGenerated > ago(120d)\n| where ResultType == \"0\" and tolower(UserPrincipalName) in (ResetUsers)\n| project T = TimeGenerated, User = tolower(UserPrincipalName), Country = tostring(LocationDetails.countryOrRegion), IPAddress, AppDisplayName;\nlet Prior = Resets | join kind=inner Hist on User | where T between ((ResetTime - 30d) .. ResetTime) | summarize PriorCountries = make_set(Country) by User, ResetTime;\nlet S9 = Resets\n| join kind=inner Hist on User\n| where T between (ResetTime .. (ResetTime + 24h))\n| join kind=leftouter Prior on User, ResetTime\n| where isnotempty(Country) and (isnull(PriorCountries) or not(set_has_element(PriorCountries, Country)))\n| summarize SeqTime = min(T), NewCountries = make_set(Country), IPs = make_set(IPAddress, 5), Apps = make_set(AppDisplayName, 5)\n    by User, ResetTime, Operation, ResetBy, PriorCountries = tostring(PriorCountries);\nlet TeamsContact10 = union isfuzzy=true\n    (CallActivityEvents\n    | where TimeGenerated >= datetime_add('day', -1, todatetime('{TimeRange:start}'))\n    | where (isnotempty(ActivityInitiatorAccountType) and ActivityInitiatorAccountType !~ \"Entra\")\n        or (isnotempty(ActivityInitiatorTenantDisplayName) and isnotempty(ActivityRecipientTenantDisplayName) and ActivityInitiatorTenantDisplayName != ActivityRecipientTenantDisplayName)\n    | project ContactTime = TimeGenerated, User = tolower(ActivityRecipientUpn), Channel = \"Teams call\",\n        Caller = coalesce(ActivityInitiatorUpn, ActivityInitiatorPhoneNumber, ActivityInitiatorDisplayName), CallerTenant = coalesce(ActivityInitiatorTenantDisplayName, ActivityInitiatorAccountType)),\n    (MessageEvents\n    | where TimeGenerated >= datetime_add('day', -1, todatetime('{TimeRange:start}'))\n    | where IsExternalThread == true\n    | mv-expand R = RecipientDetails\n    | project ContactTime = TimeGenerated, User = tolower(tostring(R.RecipientSmtpAddress)), Channel = \"Teams chat\",\n        Caller = SenderEmailAddress, CallerTenant = tostring(split(SenderEmailAddress, \"@\")[1])),\n    (datatable(ContactTime: datetime, User: string, Channel: string, Caller: string, CallerTenant: string)[])\n| where isnotempty(User);\nlet Rmm10 = DeviceProcessEvents\n| where TimeGenerated >= datetime_add('day', -1, todatetime('{TimeRange:start}'))\n| where FileName in~ (\"quickassist.exe\",\"anydesk.exe\",\"teamviewer.exe\",\"screenconnect.clientservice.exe\",\"screenconnect.windowsclient.exe\",\"rustdesk.exe\",\"splashtop.exe\",\"srservice.exe\",\"zaservice.exe\",\"rutserv.exe\",\"supremo.exe\",\"client32.exe\",\"atera_agent.exe\",\"dwagent.exe\")\n| project RmmTime = TimeGenerated, User = tolower(coalesce(AccountUpn, InitiatingProcessAccountUpn)), DeviceId, DeviceName, RmmTool = FileName;\nlet Payload10 = union isfuzzy=true\n    (DeviceProcessEvents\n    | where TimeGenerated {TimeRange}\n    | where (FileName =~ \"msiexec.exe\" and (ProcessCommandLine matches regex @\"(?i)https?://\"\n            or (ProcessCommandLine has_any (\"/qn\", \"/quiet\", \"-qn\") and InitiatingProcessFileName in~ (\"powershell.exe\", \"pwsh.exe\", \"cmd.exe\"))))\n        or ((FileName =~ \"node.exe\" or ProcessVersionInfoOriginalFileName =~ \"node.exe\") and FolderPath contains @\"\\AppData\\\")\n    | project PayloadTime = TimeGenerated, DeviceId, Step = iff(FileName =~ \"msiexec.exe\", \"Silent MSI install\", \"Node.js from AppData\"),\n        Evidence = strcat(FileName, \" | \", ProcessCommandLine)),\n    (DeviceRegistryEvents\n    | where TimeGenerated {TimeRange}\n    | where ActionType == \"RegistryValueSet\" and RegistryKey contains @\"\\CurrentVersion\\Run\" and RegistryValueName contains \"EdgeUpdate\"\n        and RegistryValueData has_any (\"AppData\", \"node\", \".js\", \".tmp\", \".dat\", \".bin\", \".cfg\", \".ini\")\n    | project PayloadTime = TimeGenerated, DeviceId, Step = \"EdgeUpdate Run-key persistence\", Evidence = strcat(RegistryValueName, \" = \", RegistryValueData)),\n    (DeviceFileEvents\n    | where TimeGenerated {TimeRange}\n    | where FolderPath contains @\"\\Start Menu\\Programs\\Startup\" and FileName contains \"EdgeUpdate\"\n    | project PayloadTime = TimeGenerated, DeviceId, Step = \"EdgeUpdate Startup shortcut\", Evidence = FolderPath),\n    (datatable(PayloadTime: datetime, DeviceId: string, Step: string, Evidence: string)[]);\nlet S10 = TeamsContact10\n| join kind=inner Rmm10 on User\n| where RmmTime between (ContactTime .. (ContactTime + 4h))\n| summarize ContactTime = min(ContactTime), Channels = make_set(Channel), Callers = make_set(Caller, 5), CallerTenants = make_set(CallerTenant, 5)\n    by User, DeviceId, DeviceName, RmmTool, RmmTime\n| join kind=inner Payload10 on DeviceId\n| where PayloadTime between (RmmTime .. (RmmTime + 4h))\n| summarize SeqTime = min(PayloadTime), Steps = make_set(Step), Evidence = make_set(Evidence, 5), ContactTime = min(ContactTime), RmmTime = min(RmmTime),\n    RmmTools = make_set(RmmTool), Channels = take_any(tostring(Channels)), Callers = take_any(tostring(Callers)), CallerTenants = take_any(tostring(CallerTenants))\n    by User, DeviceName;\nlet Deepfake11 = union isfuzzy=true\n    (SyntheticMediaDetectionEvents\n    | where TimeGenerated {TimeRange}\n    | where IsMalicious == true or Severity =~ \"High\"\n    | project DetTime = TimeGenerated, CallId = SourceId, DetectedUserDisplayName, Severity, Modality, Provider = DetectionProviderName, Meeting = SourceContextName),\n    (datatable(DetTime: datetime, CallId: string, DetectedUserDisplayName: string, Severity: string, Modality: string, Provider: string, Meeting: string)[]);\nlet Participants11 = union isfuzzy=true\n    (CallActivityEvents\n    | where TimeGenerated >= datetime_add('day', -1, todatetime('{TimeRange:start}'))\n    | where CallId in ((Deepfake11 | distinct CallId))\n    | extend P = pack_array(bag_pack(\"u\", ActivityInitiatorUpn, \"t\", ActivityInitiatorAccountType, \"n\", ActivityInitiatorDisplayName),\n        bag_pack(\"u\", ActivityRecipientUpn, \"t\", ActivityRecipientAccountType, \"n\", ActivityRecipientDisplayName))\n    | mv-expand P\n    | project CallId, User = tolower(tostring(P.u)), AccountType = tostring(P.t), ParticipantName = tostring(P.n)\n    | where isnotempty(User) and AccountType =~ \"Entra\"\n    | distinct CallId, User, ParticipantName),\n    (datatable(CallId: string, User: string, ParticipantName: string)[]);\nlet FollowUps11 = union isfuzzy=true\n    (Risky | project FTime = RiskTime, User, Step = RiskSource, Detail = RiskDetail),\n    (Rules | project FTime = RuleTime, User, Step = \"Inbox/forwarding rule\", Detail = coalesce(RuleName, ActionType)),\n    (AuditLogs\n    | where TimeGenerated {TimeRange}\n    | where Result =~ \"success\" and OperationName in~ (\"User registered security info\", \"User changed default security info\", \"Admin registered security info\", \"Reset password (by admin)\", \"Reset user password\")\n    | project FTime = TimeGenerated, User = tolower(coalesce(tostring(TargetResources[0].userPrincipalName), tostring(InitiatedBy.user.userPrincipalName))),\n        Step = \"MFA or password change\", Detail = OperationName),\n    (Email\n    | where EmailDirection == \"Outbound\" and Subject has_any (\"invoice\", \"payment\", \"wire\", \"bank\", \"banking\", \"remittance\", \"ACH\", \"payroll\", \"W-2\", \"transfer\", \"overdue\", \"statement\")\n    | project FTime = TimeGenerated, User = tolower(SenderFromAddress), Step = \"Finance mail sent externally\", Detail = Subject);\nlet S11 = Deepfake11\n| join kind=inner Participants11 on CallId\n| where ParticipantName != DetectedUserDisplayName\n| join kind=inner FollowUps11 on User\n| where FTime between (DetTime .. (DetTime + 24h))\n| summarize SeqTime = min(FTime), Steps = make_set(Step), Details = make_set(Detail, 5)\n    by User, DetTime, CallId, Meeting, DetectedUserDisplayName, Severity, Modality, Provider;\nunion isfuzzy=true\n    (S1 | project User, SeqTime, Sequence = \"S1 Risky sign-in -> inbox rule\"),\n    (S2 | project User, SeqTime, Sequence = \"S2 Risky sign-in -> MFA/device registration\"),\n    (S3 | project User, SeqTime, Sequence = \"S3 Risky sign-in -> OAuth consent\"),\n    (S4 | project User, SeqTime, Sequence = \"S4 Risky sign-in -> mail burst\"),\n    (S5 | project User, SeqTime, Sequence = \"S5 Risky sign-in -> mass download/share\"),\n    (S6 | project User, SeqTime, Sequence = \"S6 Inbox rule -> finance mail out\"),\n    (S7 | project User, SeqTime, Sequence = \"S7 Attachment -> device execution\"),\n    (S8 | project User, SeqTime, Sequence = \"S8 Phish click -> risky sign-in -> rule\"),\n    (S9 | project User, SeqTime, Sequence = \"S9 Help-desk reset -> new country\"),\n    (S10 | project User, SeqTime, Sequence = \"S10 External Teams contact -> remote tool -> payload\"),\n    (S11 | project User, SeqTime, Sequence = \"S11 Deepfake call -> account or payment change\")\n| summarize Sequences = dcount(Sequence), Chain = make_set(Sequence), First = min(SeqTime), Last = max(SeqTime) by User\n| order by Sequences desc, Last desc",
+              "query": "let Email = EmailEvents\n| where TimeGenerated {TimeRange}\n| summarize arg_max(TimeGenerated, *) by NetworkMessageId, RecipientEmailAddress;\nlet Risky = union isfuzzy=true\n    (SigninLogs\n    | where TimeGenerated >= datetime_add('day', -3, todatetime('{TimeRange:start}'))\n    | where ResultType == \"0\" and (RiskLevelDuringSignIn in~ (\"medium\", \"high\") or RiskLevelAggregated in~ (\"medium\", \"high\"))\n    | project RiskTime = TimeGenerated, User = tolower(UserPrincipalName), RiskIP = IPAddress, RiskCountry = tostring(LocationDetails.countryOrRegion),\n        RiskSource = \"Risky sign-in\", RiskDetail = strcat(AppDisplayName, \" (\", RiskLevelDuringSignIn, \")\")),\n    (AADUserRiskEvents\n    | where TimeGenerated >= datetime_add('day', -3, todatetime('{TimeRange:start}'))\n    | where RiskLevel in~ (\"medium\", \"high\")\n    | project RiskTime = coalesce(DetectedDateTime, TimeGenerated), User = tolower(UserPrincipalName), RiskIP = IpAddress, RiskCountry = tostring(Location.countryOrRegion),\n        RiskSource = \"Risk detection\", RiskDetail = strcat(RiskEventType, \" (\", RiskLevel, \")\"))\n| where isnotempty(User);\nlet Rules = CloudAppEvents\n| where TimeGenerated >= datetime_add('day', -3, todatetime('{TimeRange:start}'))\n| where ActionType in (\"New-InboxRule\", \"Set-InboxRule\", \"UpdateInboxRules\", \"Set-Mailbox\")\n| extend PList = array_concat(iff(isnull(RawEventData.Parameters), dynamic([]), todynamic(RawEventData.Parameters)),\n    iff(isnull(RawEventData.OperationProperties), dynamic([]), todynamic(RawEventData.OperationProperties)))\n| extend Details = tostring(PList), User = tolower(tostring(RawEventData.UserId))\n| where ActionType != \"Set-Mailbox\" or Details has_any (\"ForwardingSmtpAddress\", \"ForwardingAddress\", \"DeliverToMailboxAndForward\")\n| mv-apply p = PList on (summarize Bag = make_bag(bag_pack(tostring(p.Name), tostring(p.Value))))\n| extend RuleName = coalesce(tostring(Bag.Name), tostring(Bag.RuleName))\n| extend HidesMail = Details has_any (\"DeleteMessage\", \"SoftDeleteMessage\", \"MarkAsRead\", \"MoveToFolder\", \"RSS\", \"Conversation History\", \"Archive\"),\n    Forwards = Details has_any (\"ForwardTo\", \"RedirectTo\", \"ForwardAsAttachmentTo\", \"ForwardingSmtpAddress\", \"ForwardingAddress\"),\n    FinanceKeywords = Details has_any (\"invoice\", \"payment\", \"wire\", \"bank\", \"banking\", \"remittance\", \"ACH\", \"payroll\", \"W-2\", \"transfer\", \"overdue\", \"statement\"),\n    ObfuscatedName = isnotempty(RuleName) and (strlen(trim(\" \", RuleName)) <= 2 or RuleName matches regex \"^[^A-Za-z0-9]+$\")\n| where HidesMail or Forwards\n| project RuleTime = TimeGenerated, User, ActionType, RuleName, RuleIP = IPAddress, RuleCountry = CountryCode,\n    HidesMail, Forwards, FinanceKeywords, ObfuscatedName, Details;\nlet S1 = Risky\n| join kind=inner Rules on User\n| where RuleTime between (RiskTime .. (RiskTime + 24h))\n| summarize RiskTime = min(RiskTime), RiskSources = make_set(RiskDetail, 5), RiskIPs = make_set(RiskIP, 5), SameIP = countif(RuleIP == RiskIP) > 0\n    by User, SeqTime = RuleTime, ActionType, RuleName, RuleIP, RuleCountry, HidesMail, Forwards, FinanceKeywords, ObfuscatedName, Details\n| where SeqTime {TimeRange}\n| extend Score = 1 + 2 * toint(Forwards) + 2 * toint(FinanceKeywords) + 2 * toint(ObfuscatedName) + 2 * toint(SameIP);\nlet S2 = AuditLogs\n| where TimeGenerated {TimeRange}\n| where Result =~ \"success\"\n| where OperationName in~ (\"User registered security info\", \"User registered all required security info\", \"User changed default security info\",\n    \"Register device\", \"Add device\", \"Add registered owner to device\", \"Add registered users to device\")\n| extend User = tolower(coalesce(tostring(InitiatedBy.user.userPrincipalName), tostring(TargetResources[0].userPrincipalName), tostring(TargetResources[1].userPrincipalName)))\n| project SeqTime = TimeGenerated, User, OperationName, ActorIP = tostring(InitiatedBy.user.ipAddress), Target = tostring(TargetResources[0].displayName), ResultReason\n| join kind=inner Risky on User\n| where SeqTime between (RiskTime .. (RiskTime + 24h))\n| summarize RiskTime = min(RiskTime), RiskSources = make_set(RiskDetail, 5), RiskIPs = make_set(RiskIP, 5), SameIP = countif(ActorIP == RiskIP) > 0\n    by User, SeqTime, OperationName, ActorIP, Target, ResultReason;\nlet S3 = AuditLogs\n| where TimeGenerated {TimeRange}\n| where Result =~ \"success\" and OperationName in~ (\"Consent to application\")\n| extend User = tolower(tostring(InitiatedBy.user.userPrincipalName))\n| extend Props = tostring(TargetResources[0].modifiedProperties)\n| project SeqTime = TimeGenerated, User, App = tostring(TargetResources[0].displayName), ActorIP = tostring(InitiatedBy.user.ipAddress),\n    AdminConsent = Props has \"IsAdminConsent\" and Props has \"True\", Permissions = extract(@\"Scope:\\s*([^,\\]]+)\", 1, Props)\n| join kind=inner Risky on User\n| where SeqTime between (RiskTime .. (RiskTime + 24h))\n| summarize RiskTime = min(RiskTime), RiskSources = make_set(RiskDetail, 5), RiskIPs = make_set(RiskIP, 5)\n    by User, SeqTime, App, ActorIP, AdminConsent, Permissions;\nlet S4 = Email\n| where EmailDirection in (\"Outbound\", \"Intra-org\")\n| summarize Messages = count(), Recipients = dcount(RecipientEmailAddress), External = dcountif(RecipientEmailAddress, EmailDirection == \"Outbound\"),\n    Flagged = countif(isnotempty(ThreatTypes)), Subjects = make_set(Subject, 5), SeqTime = min(TimeGenerated)\n    by User = tolower(SenderFromAddress), Hour = bin(TimeGenerated, 1h)\n| where Recipients >= 50 or Flagged >= 5\n| join kind=inner Risky on User\n| where SeqTime between (RiskTime .. (RiskTime + 24h))\n| summarize RiskTime = min(RiskTime), RiskSources = make_set(RiskDetail, 5) by User, SeqTime, Messages, Recipients, External, Flagged, Subjects = tostring(Subjects);\nlet S5 = CloudAppEvents\n| where TimeGenerated {TimeRange}\n| where ActionType in (\"FileDownloaded\", \"FileSyncDownloadedFull\", \"AnonymousLinkCreated\", \"SharingInvitationCreated\", \"SharingSet\", \"CompanyLinkCreated\")\n| extend User = tolower(tostring(RawEventData.UserId))\n| summarize Downloads = countif(ActionType startswith \"File\"), Shares = countif(not(ActionType startswith \"File\")), Files = dcount(ObjectName),\n    SampleFiles = make_set(ObjectName, 5), IPs = make_set(IPAddress, 5), SeqTime = min(TimeGenerated) by User, Hour = bin(TimeGenerated, 1h)\n| where Downloads >= 100 or Shares >= 20\n| join kind=inner Risky on User\n| where SeqTime between (RiskTime .. (RiskTime + 24h))\n| summarize RiskTime = min(RiskTime), RiskSources = make_set(RiskDetail, 5) by User, SeqTime, Downloads, Shares, Files, SampleFiles = tostring(SampleFiles), IPs = tostring(IPs);\nlet S6 = Email\n| where EmailDirection == \"Outbound\" and Subject has_any (\"invoice\", \"payment\", \"wire\", \"bank\", \"banking\", \"remittance\", \"ACH\", \"payroll\", \"W-2\", \"transfer\", \"overdue\", \"statement\")\n| project SeqTime = TimeGenerated, User = tolower(SenderFromAddress), RecipientEmailAddress, Subject, NetworkMessageId\n| join kind=inner (Rules | where FinanceKeywords or ObfuscatedName or Details has_any (\"RSS\", \"Conversation History\") or Forwards) on User\n| where SeqTime between (RuleTime .. (RuleTime + 72h))\n| summarize RuleTime = min(RuleTime), RuleNames = make_set(RuleName, 5), RuleDetails = take_any(Details), Recipients = make_set(RecipientEmailAddress, 10), Subjects = make_set(Subject, 5),\n    SeqTime = min(SeqTime) by User;\nlet Att = EmailAttachmentInfo\n| where TimeGenerated {TimeRange}\n| where isnotempty(ThreatTypes) or FileType in~ (\"html\", \"htm\", \"svg\", \"iso\", \"img\", \"vhd\", \"vhdx\", \"lnk\", \"js\", \"vbs\", \"hta\", \"wsf\", \"one\", \"cab\", \"msi\")\n| join kind=inner (Email | where EmailDirection == \"Inbound\" and DeliveryAction == \"Delivered\" | project NetworkMessageId, RecipientEmailAddress, Subject) on NetworkMessageId, RecipientEmailAddress\n| project MailTime = TimeGenerated, User = tolower(RecipientEmailAddress), SenderFromAddress, Subject, AttachName = FileName, SHA256, AttThreat = ThreatTypes;\nlet Landed = DeviceFileEvents\n| where TimeGenerated {TimeRange}\n| where SHA256 in ((Att | distinct SHA256))\n| project LandTime = TimeGenerated, SHA256, DeviceId, DeviceName, FolderPath, LandedBy = InitiatingProcessFileName;\nlet Exec = DeviceProcessEvents\n| where TimeGenerated {TimeRange}\n| where DeviceId in ((Landed | distinct DeviceId)) and FileName in~ (\"powershell.exe\", \"pwsh.exe\", \"cmd.exe\", \"wscript.exe\", \"cscript.exe\", \"mshta.exe\", \"rundll32.exe\", \"regsvr32.exe\", \"msiexec.exe\", \"curl.exe\", \"bitsadmin.exe\", \"certutil.exe\")\n| project SeqTime = TimeGenerated, DeviceId, Process = FileName, ProcessCommandLine, Parent = InitiatingProcessFileName;\nlet S7 = Att\n| join kind=inner Landed on SHA256\n| where LandTime between (MailTime .. (MailTime + 24h))\n| join kind=inner Exec on DeviceId\n| where SeqTime between (LandTime .. (LandTime + 1h))\n| where ProcessCommandLine contains AttachName or Parent in~ (\"outlook.exe\", \"olk.exe\", \"explorer.exe\")\n| summarize SeqTime = min(SeqTime), Processes = make_set(Process, 5), CommandLines = make_set(ProcessCommandLine, 3)\n    by User, MailTime, SenderFromAddress, Subject, AttachName, AttThreat, LandTime, DeviceName, FolderPath;\nlet S8 = UrlClickEvents\n| where TimeGenerated {TimeRange}\n| where ThreatTypes has \"Phish\" or tostring(IsClickedThrough) in (\"1\", \"true\", \"True\")\n| project ClickTime = TimeGenerated, User = tolower(AccountUpn), Url\n| join kind=inner Risky on User\n| where RiskTime between ((ClickTime - 5m) .. (ClickTime + 2h))\n| join kind=inner Rules on User\n| where RuleTime between (RiskTime .. (RiskTime + 24h))\n| summarize ClickTime = min(ClickTime), Urls = make_set(Url, 3), RiskTime = min(RiskTime), RiskSources = make_set(RiskDetail, 5),\n    SeqTime = min(RuleTime), RuleNames = make_set(RuleName, 5), RuleIPs = make_set(RuleIP, 5) by User\n| where SeqTime {TimeRange};\nlet Resets = AuditLogs\n| where TimeGenerated {TimeRange}\n| where Result =~ \"success\"\n| where OperationName in~ (\"Reset password (by admin)\", \"Reset user password\", \"Admin registered security info\", \"Admin deleted security info\",\n    \"Admin updated security info\", \"Delete user registered security info\", \"Update StsRefreshTokenValidFrom Timestamp\")\n| extend User = tolower(tostring(TargetResources[0].userPrincipalName))\n| where isnotempty(User)\n| project ResetTime = TimeGenerated, User, Operation = OperationName, ResetBy = coalesce(tostring(InitiatedBy.user.userPrincipalName), tostring(InitiatedBy.app.displayName));\nlet ResetUsers = Resets | distinct User;\nlet Hist = SigninLogs\n| where TimeGenerated > ago(120d)\n| where ResultType == \"0\" and tolower(UserPrincipalName) in (ResetUsers)\n| project T = TimeGenerated, User = tolower(UserPrincipalName), Country = tostring(LocationDetails.countryOrRegion), IPAddress, AppDisplayName;\nlet Prior = Resets | join kind=inner Hist on User | where T between ((ResetTime - 30d) .. ResetTime) | summarize PriorCountries = make_set(Country) by User, ResetTime;\nlet S9 = Resets\n| join kind=inner Hist on User\n| where T between (ResetTime .. (ResetTime + 24h))\n| join kind=leftouter Prior on User, ResetTime\n| where isnotempty(Country) and (isnull(PriorCountries) or not(set_has_element(PriorCountries, Country)))\n| summarize SeqTime = min(T), NewCountries = make_set(Country), IPs = make_set(IPAddress, 5), Apps = make_set(AppDisplayName, 5)\n    by User, ResetTime, Operation, ResetBy, PriorCountries = tostring(PriorCountries);\nlet TeamsContact10 = union isfuzzy=true\n    (CallActivityEvents\n    | where TimeGenerated >= datetime_add('day', -1, todatetime('{TimeRange:start}'))\n    | where (isnotempty(ActivityInitiatorAccountType) and ActivityInitiatorAccountType !~ \"Entra\")\n        or (isnotempty(ActivityInitiatorTenantDisplayName) and isnotempty(ActivityRecipientTenantDisplayName) and ActivityInitiatorTenantDisplayName != ActivityRecipientTenantDisplayName)\n    | project ContactTime = TimeGenerated, User = tolower(ActivityRecipientUpn), Channel = \"Teams call\",\n        Caller = coalesce(ActivityInitiatorUpn, ActivityInitiatorPhoneNumber, ActivityInitiatorDisplayName), CallerTenant = coalesce(ActivityInitiatorTenantDisplayName, ActivityInitiatorAccountType)),\n    (MessageEvents\n    | where TimeGenerated >= datetime_add('day', -1, todatetime('{TimeRange:start}'))\n    | where IsExternalThread == true\n    | mv-expand R = RecipientDetails\n    | project ContactTime = TimeGenerated, User = tolower(tostring(R.RecipientSmtpAddress)), Channel = \"Teams chat\",\n        Caller = SenderEmailAddress, CallerTenant = tostring(split(SenderEmailAddress, \"@\")[1])),\n    (datatable(ContactTime: datetime, User: string, Channel: string, Caller: string, CallerTenant: string)[])\n| where isnotempty(User);\nlet Rmm10 = DeviceProcessEvents\n| where TimeGenerated >= datetime_add('day', -1, todatetime('{TimeRange:start}'))\n| where FileName in~ (\"quickassist.exe\",\"anydesk.exe\",\"teamviewer.exe\",\"screenconnect.clientservice.exe\",\"screenconnect.windowsclient.exe\",\"rustdesk.exe\",\"splashtop.exe\",\"srservice.exe\",\"zaservice.exe\",\"rutserv.exe\",\"supremo.exe\",\"client32.exe\",\"atera_agent.exe\",\"dwagent.exe\")\n| project RmmTime = TimeGenerated, User = tolower(coalesce(AccountUpn, InitiatingProcessAccountUpn)), DeviceId, DeviceName, RmmTool = FileName;\nlet Payload10 = union isfuzzy=true\n    (DeviceProcessEvents\n    | where TimeGenerated {TimeRange}\n    | where (FileName =~ \"msiexec.exe\" and (ProcessCommandLine matches regex @\"(?i)https?://\"\n            or (ProcessCommandLine has_any (\"/qn\", \"/quiet\", \"-qn\") and InitiatingProcessFileName in~ (\"powershell.exe\", \"pwsh.exe\", \"cmd.exe\"))))\n        or ((FileName =~ \"node.exe\" or ProcessVersionInfoOriginalFileName =~ \"node.exe\") and FolderPath contains @\"\\AppData\\\")\n    | project PayloadTime = TimeGenerated, DeviceId, Step = iff(FileName =~ \"msiexec.exe\", \"Silent MSI install\", \"Node.js from AppData\"),\n        Evidence = strcat(FileName, \" | \", ProcessCommandLine)),\n    (DeviceRegistryEvents\n    | where TimeGenerated {TimeRange}\n    | where ActionType == \"RegistryValueSet\" and RegistryKey contains @\"\\CurrentVersion\\Run\" and RegistryValueName contains \"EdgeUpdate\"\n        and RegistryValueData has_any (\"AppData\", \"node\", \".js\", \".tmp\", \".dat\", \".bin\", \".cfg\", \".ini\")\n    | project PayloadTime = TimeGenerated, DeviceId, Step = \"EdgeUpdate Run-key persistence\", Evidence = strcat(RegistryValueName, \" = \", RegistryValueData)),\n    (DeviceFileEvents\n    | where TimeGenerated {TimeRange}\n    | where FolderPath contains @\"\\Start Menu\\Programs\\Startup\" and FileName contains \"EdgeUpdate\"\n    | project PayloadTime = TimeGenerated, DeviceId, Step = \"EdgeUpdate Startup shortcut\", Evidence = FolderPath),\n    (datatable(PayloadTime: datetime, DeviceId: string, Step: string, Evidence: string)[]);\nlet S10 = TeamsContact10\n| join kind=inner Rmm10 on User\n| where RmmTime between (ContactTime .. (ContactTime + 4h))\n| summarize ContactTime = min(ContactTime), Channels = make_set(Channel), Callers = make_set(Caller, 5), CallerTenants = make_set(CallerTenant, 5)\n    by User, DeviceId, DeviceName, RmmTool, RmmTime\n| join kind=inner Payload10 on DeviceId\n| where PayloadTime between (RmmTime .. (RmmTime + 4h))\n| summarize SeqTime = min(PayloadTime), Steps = make_set(Step), Evidence = make_set(Evidence, 5), ContactTime = min(ContactTime), RmmTime = min(RmmTime),\n    RmmTools = make_set(RmmTool), Channels = take_any(tostring(Channels)), Callers = take_any(tostring(Callers)), CallerTenants = take_any(tostring(CallerTenants))\n    by User, DeviceName;\nlet Deepfake11 = union isfuzzy=true\n    (SyntheticMediaDetectionEvents\n    | where TimeGenerated {TimeRange}\n    | where IsMalicious == true or Severity =~ \"High\"\n    | project DetTime = TimeGenerated, CallId = SourceId, DetectedUserDisplayName, Severity, Modality, Provider = DetectionProviderName, Meeting = SourceContextName),\n    (datatable(DetTime: datetime, CallId: string, DetectedUserDisplayName: string, Severity: string, Modality: string, Provider: string, Meeting: string)[]);\nlet Participants11 = union isfuzzy=true\n    (CallActivityEvents\n    | where TimeGenerated >= datetime_add('day', -1, todatetime('{TimeRange:start}'))\n    | where CallId in ((Deepfake11 | distinct CallId))\n    | extend P = pack_array(bag_pack(\"u\", ActivityInitiatorUpn, \"t\", ActivityInitiatorAccountType, \"n\", ActivityInitiatorDisplayName),\n        bag_pack(\"u\", ActivityRecipientUpn, \"t\", ActivityRecipientAccountType, \"n\", ActivityRecipientDisplayName))\n    | mv-expand P\n    | project CallId, User = tolower(tostring(P.u)), AccountType = tostring(P.t), ParticipantName = tostring(P.n)\n    | where isnotempty(User) and AccountType =~ \"Entra\"\n    | distinct CallId, User, ParticipantName),\n    (datatable(CallId: string, User: string, ParticipantName: string)[]);\nlet FollowUps11 = union isfuzzy=true\n    (Risky | project FTime = RiskTime, User, Step = RiskSource, Detail = RiskDetail),\n    (Rules | project FTime = RuleTime, User, Step = \"Inbox/forwarding rule\", Detail = coalesce(RuleName, ActionType)),\n    (AuditLogs\n    | where TimeGenerated {TimeRange}\n    | where Result =~ \"success\" and OperationName in~ (\"User registered security info\", \"User changed default security info\", \"Admin registered security info\", \"Reset password (by admin)\", \"Reset user password\")\n    | project FTime = TimeGenerated, User = tolower(coalesce(tostring(TargetResources[0].userPrincipalName), tostring(InitiatedBy.user.userPrincipalName))),\n        Step = \"MFA or password change\", Detail = OperationName),\n    (Email\n    | where EmailDirection == \"Outbound\" and Subject has_any (\"invoice\", \"payment\", \"wire\", \"bank\", \"banking\", \"remittance\", \"ACH\", \"payroll\", \"W-2\", \"transfer\", \"overdue\", \"statement\")\n    | project FTime = TimeGenerated, User = tolower(SenderFromAddress), Step = \"Finance mail sent externally\", Detail = Subject);\nlet S11 = Deepfake11\n| join kind=inner Participants11 on CallId\n| where ParticipantName != DetectedUserDisplayName\n| join kind=inner FollowUps11 on User\n| where FTime between (DetTime .. (DetTime + 24h))\n| summarize SeqTime = min(FTime), Steps = make_set(Step), Details = make_set(Detail, 5)\n    by User, DetTime, CallId, Meeting, DetectedUserDisplayName, Severity, Modality, Provider;\nlet Hints = union isfuzzy=true\n    (AADUserRiskEvents\n    | where TimeGenerated >= datetime_add('day', -3, todatetime('{TimeRange:start}'))\n    | where RiskEventType =~ \"nationStateIP\"\n    | project HintIP = IpAddress, Hint = \"Entra ID Protection: nation-state IP\"),\n    (SigninLogs\n    | where TimeGenerated >= datetime_add('hour', -1, todatetime('{TimeRange:start}'))\n    | where UserAgent has_any (\"artex-enrich/\", \"norma/\")\n    | project HintIP = IPAddress, Hint = strcat(\"Tool user agent: \", UserAgent)),\n    (datatable(HintIP: string, Hint: string)[\n        \"91.92.240.238\", \"MSTIC IOC: ARTEX infrastructure\", \"85.11.168.45\", \"MSTIC IOC: ARTEX infrastructure\",\n        \"178.16.54.129\", \"MSTIC IOC: ARTEX infrastructure\", \"31.77.229.35\", \"MSTIC IOC: ARTEX infrastructure\",\n        \"85.11.167.52\", \"MSTIC IOC: ARTEX C2\", \"199.19.95.66\", \"MSTIC IOC: WISP infrastructure\",\n        \"199.19.95.67\", \"MSTIC IOC: WISP infrastructure\", \"199.19.95.68\", \"MSTIC IOC: WISP infrastructure\"])\n| where isnotempty(HintIP)\n| summarize Hints = make_set(Hint, 5) by HintIP;\nlet Burst12 = SigninLogs\n| where TimeGenerated >= datetime_add('hour', -1, todatetime('{TimeRange:start}'))\n| where ResultType in (\"50126\", \"50053\", \"50055\", \"50056\", \"50057\", \"50034\")\n| summarize FailedUsers = dcount(UserPrincipalName), Failures = count(), BurstStart = min(TimeGenerated), BurstEnd = max(TimeGenerated) by IPAddress, Win = bin(TimeGenerated, 10m)\n| where FailedUsers >= 10 or Failures >= 30\n| summarize BurstStart = min(BurstStart), BurstEnd = max(BurstEnd), FailedUsers = max(FailedUsers), Failures = sum(Failures) by IPAddress;\nlet Login12 = SigninLogs\n| where TimeGenerated >= datetime_add('hour', -1, todatetime('{TimeRange:start}'))\n| where ResultType == \"0\" and IPAddress in ((Burst12 | distinct IPAddress))\n| project LoginTime = TimeGenerated, User = tolower(UserPrincipalName), IPAddress, Country = tostring(LocationDetails.countryOrRegion), AppDisplayName, UserAgent\n| join kind=inner Burst12 on IPAddress\n| where LoginTime between (BurstStart .. (BurstEnd + 1h))\n| summarize LoginTime = min(LoginTime), Apps = make_set(AppDisplayName, 5), UserAgent = take_any(UserAgent), Country = take_any(Country)\n    by User, IPAddress, BurstStart, FailedUsers, Failures;\nlet Actions12 = union isfuzzy=true\n    (Rules | project ActTime = RuleTime, User, Action = \"Inbox/forwarding rule\", Detail = coalesce(RuleName, ActionType)),\n    (AuditLogs\n    | where TimeGenerated >= datetime_add('hour', -1, todatetime('{TimeRange:start}'))\n    | where Result =~ \"success\"\n    | extend Action = case(OperationName =~ \"Add service principal credentials\" or OperationName has \"Certificates and secrets\", \"App credential added\",\n        OperationName in~ (\"Add member to role\", \"Add eligible member to role\", \"Add app role assignment to service principal\"), \"Role assignment\",\n        OperationName =~ \"Consent to application\", \"OAuth consent\",\n        OperationName in~ (\"User registered security info\", \"User registered all required security info\", \"User changed default security info\"), \"MFA registration\", \"\")\n    | where isnotempty(Action)\n    | project ActTime = TimeGenerated, User = tolower(tostring(InitiatedBy.user.userPrincipalName)), Action, Detail = strcat(OperationName, \": \", tostring(TargetResources[0].displayName))),\n    (CloudAppEvents\n    | where TimeGenerated >= datetime_add('hour', -1, todatetime('{TimeRange:start}'))\n    | where ActionType == \"MailItemsAccessed\"\n    | extend User = tolower(tostring(RawEventData.UserId))\n    | summarize ActTime = min(TimeGenerated), Items = count() by User, bin(TimeGenerated, 15m)\n    | project ActTime, User, Action = \"Mail access\", Detail = strcat(Items, \" MailItemsAccessed events\"))\n| where isnotempty(User);\nlet S12 = Login12\n| join kind=inner Actions12 on User\n| where ActTime between (LoginTime .. (LoginTime + 15m))\n| summarize SeqTime = min(ActTime), Actions = make_set(Action), Details = make_set(Detail, 10), Steps = dcount(Action)\n    by User, IPAddress, LoginTime, Country, UserAgent, Apps = tostring(Apps), BurstStart, FailedUsers, Failures\n| where Steps >= 2 and SeqTime {TimeRange}\n| join kind=leftouter Hints on $left.IPAddress == $right.HintIP\n| extend ToolUserAgent = UserAgent has_any (\"artex-enrich/\", \"norma/\"), MinutesBurstToLogin = datetime_diff('minute', LoginTime, BurstStart)\n| extend Score = Steps + 2 * toint(coalesce(array_length(Hints), 0) > 0 or coalesce(ToolUserAgent, false))\n| project-away HintIP;\nunion isfuzzy=true\n    (S1 | project User, SeqTime, Sequence = \"S1 Risky sign-in -> inbox rule\"),\n    (S2 | project User, SeqTime, Sequence = \"S2 Risky sign-in -> MFA/device registration\"),\n    (S3 | project User, SeqTime, Sequence = \"S3 Risky sign-in -> OAuth consent\"),\n    (S4 | project User, SeqTime, Sequence = \"S4 Risky sign-in -> mail burst\"),\n    (S5 | project User, SeqTime, Sequence = \"S5 Risky sign-in -> mass download/share\"),\n    (S6 | project User, SeqTime, Sequence = \"S6 Inbox rule -> finance mail out\"),\n    (S7 | project User, SeqTime, Sequence = \"S7 Attachment -> device execution\"),\n    (S8 | project User, SeqTime, Sequence = \"S8 Phish click -> risky sign-in -> rule\"),\n    (S9 | project User, SeqTime, Sequence = \"S9 Help-desk reset -> new country\"),\n    (S10 | project User, SeqTime, Sequence = \"S10 External Teams contact -> remote tool -> payload\"),\n    (S11 | project User, SeqTime, Sequence = \"S11 Deepfake call -> account or payment change\"),\n    (S12 | project User, SeqTime, Sequence = \"S12 Spray burst -> login -> rapid takeover\")\n| summarize Sequences = dcount(Sequence), Chain = make_set(Sequence), First = min(SeqTime), Last = max(SeqTime) by User\n| order by Sequences desc, Last desc",
               "size": 0,
               "title": "Users hit by more than one sequence",
               "queryType": 0,
@@ -1448,7 +1591,7 @@
                 "durationMs": 7776000000
               }
             },
-            "name": "query-63"
+            "name": "query-72"
           },
           {
             "type": 3,
@@ -1469,7 +1612,7 @@
                 "durationMs": 7776000000
               }
             },
-            "name": "query-64"
+            "name": "query-73"
           },
           {
             "type": 3,
@@ -1490,7 +1633,7 @@
                 "durationMs": 7776000000
               }
             },
-            "name": "query-65"
+            "name": "query-74"
           },
           {
             "type": 3,
@@ -1511,7 +1654,7 @@
                 "durationMs": 7776000000
               }
             },
-            "name": "query-66"
+            "name": "query-75"
           },
           {
             "type": 3,
@@ -1532,7 +1675,7 @@
                 "durationMs": 7776000000
               }
             },
-            "name": "query-67"
+            "name": "query-76"
           },
           {
             "type": 3,
@@ -1553,7 +1696,7 @@
                 "durationMs": 7776000000
               }
             },
-            "name": "query-68"
+            "name": "query-77"
           },
           {
             "type": 3,
@@ -1574,7 +1717,7 @@
                 "durationMs": 7776000000
               }
             },
-            "name": "query-69"
+            "name": "query-78"
           },
           {
             "type": 3,
@@ -1595,7 +1738,7 @@
                 "durationMs": 7776000000
               }
             },
-            "name": "query-70"
+            "name": "query-79"
           },
           {
             "type": 3,
@@ -1616,7 +1759,7 @@
                 "durationMs": 7776000000
               }
             },
-            "name": "query-71"
+            "name": "query-80"
           },
           {
             "type": 3,
@@ -1637,7 +1780,7 @@
                 "durationMs": 7776000000
               }
             },
-            "name": "query-72"
+            "name": "query-81"
           },
           {
             "type": 3,
@@ -1658,7 +1801,7 @@
                 "durationMs": 7776000000
               }
             },
-            "name": "query-73"
+            "name": "query-82"
           },
           {
             "type": 3,
@@ -1679,7 +1822,54 @@
                 "durationMs": 7776000000
               }
             },
-            "name": "query-74"
+            "name": "query-83"
+          },
+          {
+            "type": 1,
+            "content": {
+              "json": "#### S12 Machine-speed takeover\nAI-driven intrusion kits such as **ARTEX** (Microsoft Threat Intelligence, November 2026) spray passwords, log in and then do in minutes what used to take days: create inbox rules, add app credentials or roles, consent to apps, register MFA and read mail. S12 looks for a password-spray burst from an IP (10+ users or 30+ failures in 10 minutes), a successful login from that IP, then **two or more different takeover actions within 15 minutes**. Score = number of distinct actions, +2 when the IP is in Microsoft's published ARTEX/WISP indicators, is flagged nation-state by Entra ID Protection, or uses a known tool user agent. The IOC list is a snapshot; keep it current from your threat-intelligence feed.\n\n**Custom detection:** `MDO-24`"
+            },
+            "name": "text-84"
+          },
+          {
+            "type": 3,
+            "content": {
+              "version": "KqlItem/1.0",
+              "query": "let Email = EmailEvents\n| where TimeGenerated {TimeRange}\n| summarize arg_max(TimeGenerated, *) by NetworkMessageId, RecipientEmailAddress;\nlet Risky = union isfuzzy=true\n    (SigninLogs\n    | where TimeGenerated >= datetime_add('day', -3, todatetime('{TimeRange:start}'))\n    | where ResultType == \"0\" and (RiskLevelDuringSignIn in~ (\"medium\", \"high\") or RiskLevelAggregated in~ (\"medium\", \"high\"))\n    | project RiskTime = TimeGenerated, User = tolower(UserPrincipalName), RiskIP = IPAddress, RiskCountry = tostring(LocationDetails.countryOrRegion),\n        RiskSource = \"Risky sign-in\", RiskDetail = strcat(AppDisplayName, \" (\", RiskLevelDuringSignIn, \")\")),\n    (AADUserRiskEvents\n    | where TimeGenerated >= datetime_add('day', -3, todatetime('{TimeRange:start}'))\n    | where RiskLevel in~ (\"medium\", \"high\")\n    | project RiskTime = coalesce(DetectedDateTime, TimeGenerated), User = tolower(UserPrincipalName), RiskIP = IpAddress, RiskCountry = tostring(Location.countryOrRegion),\n        RiskSource = \"Risk detection\", RiskDetail = strcat(RiskEventType, \" (\", RiskLevel, \")\"))\n| where isnotempty(User);\nlet Rules = CloudAppEvents\n| where TimeGenerated >= datetime_add('day', -3, todatetime('{TimeRange:start}'))\n| where ActionType in (\"New-InboxRule\", \"Set-InboxRule\", \"UpdateInboxRules\", \"Set-Mailbox\")\n| extend PList = array_concat(iff(isnull(RawEventData.Parameters), dynamic([]), todynamic(RawEventData.Parameters)),\n    iff(isnull(RawEventData.OperationProperties), dynamic([]), todynamic(RawEventData.OperationProperties)))\n| extend Details = tostring(PList), User = tolower(tostring(RawEventData.UserId))\n| where ActionType != \"Set-Mailbox\" or Details has_any (\"ForwardingSmtpAddress\", \"ForwardingAddress\", \"DeliverToMailboxAndForward\")\n| mv-apply p = PList on (summarize Bag = make_bag(bag_pack(tostring(p.Name), tostring(p.Value))))\n| extend RuleName = coalesce(tostring(Bag.Name), tostring(Bag.RuleName))\n| extend HidesMail = Details has_any (\"DeleteMessage\", \"SoftDeleteMessage\", \"MarkAsRead\", \"MoveToFolder\", \"RSS\", \"Conversation History\", \"Archive\"),\n    Forwards = Details has_any (\"ForwardTo\", \"RedirectTo\", \"ForwardAsAttachmentTo\", \"ForwardingSmtpAddress\", \"ForwardingAddress\"),\n    FinanceKeywords = Details has_any (\"invoice\", \"payment\", \"wire\", \"bank\", \"banking\", \"remittance\", \"ACH\", \"payroll\", \"W-2\", \"transfer\", \"overdue\", \"statement\"),\n    ObfuscatedName = isnotempty(RuleName) and (strlen(trim(\" \", RuleName)) <= 2 or RuleName matches regex \"^[^A-Za-z0-9]+$\")\n| where HidesMail or Forwards\n| project RuleTime = TimeGenerated, User, ActionType, RuleName, RuleIP = IPAddress, RuleCountry = CountryCode,\n    HidesMail, Forwards, FinanceKeywords, ObfuscatedName, Details;\nlet Hints = union isfuzzy=true\n    (AADUserRiskEvents\n    | where TimeGenerated >= datetime_add('day', -3, todatetime('{TimeRange:start}'))\n    | where RiskEventType =~ \"nationStateIP\"\n    | project HintIP = IpAddress, Hint = \"Entra ID Protection: nation-state IP\"),\n    (SigninLogs\n    | where TimeGenerated >= datetime_add('hour', -1, todatetime('{TimeRange:start}'))\n    | where UserAgent has_any (\"artex-enrich/\", \"norma/\")\n    | project HintIP = IPAddress, Hint = strcat(\"Tool user agent: \", UserAgent)),\n    (datatable(HintIP: string, Hint: string)[\n        \"91.92.240.238\", \"MSTIC IOC: ARTEX infrastructure\", \"85.11.168.45\", \"MSTIC IOC: ARTEX infrastructure\",\n        \"178.16.54.129\", \"MSTIC IOC: ARTEX infrastructure\", \"31.77.229.35\", \"MSTIC IOC: ARTEX infrastructure\",\n        \"85.11.167.52\", \"MSTIC IOC: ARTEX C2\", \"199.19.95.66\", \"MSTIC IOC: WISP infrastructure\",\n        \"199.19.95.67\", \"MSTIC IOC: WISP infrastructure\", \"199.19.95.68\", \"MSTIC IOC: WISP infrastructure\"])\n| where isnotempty(HintIP)\n| summarize Hints = make_set(Hint, 5) by HintIP;\nlet Burst12 = SigninLogs\n| where TimeGenerated >= datetime_add('hour', -1, todatetime('{TimeRange:start}'))\n| where ResultType in (\"50126\", \"50053\", \"50055\", \"50056\", \"50057\", \"50034\")\n| summarize FailedUsers = dcount(UserPrincipalName), Failures = count(), BurstStart = min(TimeGenerated), BurstEnd = max(TimeGenerated) by IPAddress, Win = bin(TimeGenerated, 10m)\n| where FailedUsers >= 10 or Failures >= 30\n| summarize BurstStart = min(BurstStart), BurstEnd = max(BurstEnd), FailedUsers = max(FailedUsers), Failures = sum(Failures) by IPAddress;\nlet Login12 = SigninLogs\n| where TimeGenerated >= datetime_add('hour', -1, todatetime('{TimeRange:start}'))\n| where ResultType == \"0\" and IPAddress in ((Burst12 | distinct IPAddress))\n| project LoginTime = TimeGenerated, User = tolower(UserPrincipalName), IPAddress, Country = tostring(LocationDetails.countryOrRegion), AppDisplayName, UserAgent\n| join kind=inner Burst12 on IPAddress\n| where LoginTime between (BurstStart .. (BurstEnd + 1h))\n| summarize LoginTime = min(LoginTime), Apps = make_set(AppDisplayName, 5), UserAgent = take_any(UserAgent), Country = take_any(Country)\n    by User, IPAddress, BurstStart, FailedUsers, Failures;\nlet Actions12 = union isfuzzy=true\n    (Rules | project ActTime = RuleTime, User, Action = \"Inbox/forwarding rule\", Detail = coalesce(RuleName, ActionType)),\n    (AuditLogs\n    | where TimeGenerated >= datetime_add('hour', -1, todatetime('{TimeRange:start}'))\n    | where Result =~ \"success\"\n    | extend Action = case(OperationName =~ \"Add service principal credentials\" or OperationName has \"Certificates and secrets\", \"App credential added\",\n        OperationName in~ (\"Add member to role\", \"Add eligible member to role\", \"Add app role assignment to service principal\"), \"Role assignment\",\n        OperationName =~ \"Consent to application\", \"OAuth consent\",\n        OperationName in~ (\"User registered security info\", \"User registered all required security info\", \"User changed default security info\"), \"MFA registration\", \"\")\n    | where isnotempty(Action)\n    | project ActTime = TimeGenerated, User = tolower(tostring(InitiatedBy.user.userPrincipalName)), Action, Detail = strcat(OperationName, \": \", tostring(TargetResources[0].displayName))),\n    (CloudAppEvents\n    | where TimeGenerated >= datetime_add('hour', -1, todatetime('{TimeRange:start}'))\n    | where ActionType == \"MailItemsAccessed\"\n    | extend User = tolower(tostring(RawEventData.UserId))\n    | summarize ActTime = min(TimeGenerated), Items = count() by User, bin(TimeGenerated, 15m)\n    | project ActTime, User, Action = \"Mail access\", Detail = strcat(Items, \" MailItemsAccessed events\"))\n| where isnotempty(User);\nlet S12 = Login12\n| join kind=inner Actions12 on User\n| where ActTime between (LoginTime .. (LoginTime + 15m))\n| summarize SeqTime = min(ActTime), Actions = make_set(Action), Details = make_set(Detail, 10), Steps = dcount(Action)\n    by User, IPAddress, LoginTime, Country, UserAgent, Apps = tostring(Apps), BurstStart, FailedUsers, Failures\n| where Steps >= 2 and SeqTime {TimeRange}\n| join kind=leftouter Hints on $left.IPAddress == $right.HintIP\n| extend ToolUserAgent = UserAgent has_any (\"artex-enrich/\", \"norma/\"), MinutesBurstToLogin = datetime_diff('minute', LoginTime, BurstStart)\n| extend Score = Steps + 2 * toint(coalesce(array_length(Hints), 0) > 0 or coalesce(ToolUserAgent, false))\n| project-away HintIP;\nS12\n| project SeqTime, User, Score, Actions, Steps, IPAddress, Country, Hints, ToolUserAgent, UserAgent, Apps, FailedUsers, Failures, MinutesBurstToLogin, LoginTime, Details\n| order by Score desc, SeqTime desc",
+              "size": 0,
+              "title": "S12 Spray burst -> successful login -> 2+ takeover actions within 15 minutes (scored)",
+              "queryType": 0,
+              "resourceType": "microsoft.operationalinsights/workspaces",
+              "visualization": "table",
+              "noDataMessage": "No matching activity in the selected time range.",
+              "gridSettings": {
+                "filter": true,
+                "rowLimit": 500
+              },
+              "timeContext": {
+                "durationMs": 7776000000
+              }
+            },
+            "name": "query-85"
+          },
+          {
+            "type": 3,
+            "content": {
+              "version": "KqlItem/1.0",
+              "query": "let Hints = union isfuzzy=true\n    (AADUserRiskEvents\n    | where TimeGenerated >= datetime_add('day', -3, todatetime('{TimeRange:start}'))\n    | where RiskEventType =~ \"nationStateIP\"\n    | project HintIP = IpAddress, Hint = \"Entra ID Protection: nation-state IP\"),\n    (SigninLogs\n    | where TimeGenerated >= datetime_add('hour', -1, todatetime('{TimeRange:start}'))\n    | where UserAgent has_any (\"artex-enrich/\", \"norma/\")\n    | project HintIP = IPAddress, Hint = strcat(\"Tool user agent: \", UserAgent)),\n    (datatable(HintIP: string, Hint: string)[\n        \"91.92.240.238\", \"MSTIC IOC: ARTEX infrastructure\", \"85.11.168.45\", \"MSTIC IOC: ARTEX infrastructure\",\n        \"178.16.54.129\", \"MSTIC IOC: ARTEX infrastructure\", \"31.77.229.35\", \"MSTIC IOC: ARTEX infrastructure\",\n        \"85.11.167.52\", \"MSTIC IOC: ARTEX C2\", \"199.19.95.66\", \"MSTIC IOC: WISP infrastructure\",\n        \"199.19.95.67\", \"MSTIC IOC: WISP infrastructure\", \"199.19.95.68\", \"MSTIC IOC: WISP infrastructure\"])\n| where isnotempty(HintIP)\n| summarize Hints = make_set(Hint, 5) by HintIP;\nSigninLogs\n| where TimeGenerated {TimeRange}\n| where IPAddress in ((Hints | distinct HintIP)) or UserAgent has_any (\"artex-enrich/\", \"norma/\")\n| join kind=leftouter Hints on $left.IPAddress == $right.HintIP\n| summarize SignIns = count(), Succeeded = countif(ResultType == \"0\"), Users = dcount(UserPrincipalName), UserList = make_set(UserPrincipalName, 10),\n    UserAgents = make_set(UserAgent, 5), Hints = take_any(Hints), First = min(TimeGenerated), Last = max(TimeGenerated) by IPAddress\n| order by Succeeded desc, Users desc",
+              "size": 0,
+              "title": "Threat-actor infrastructure and tool user agents seen in sign-ins",
+              "timeContextFromParameter": "TimeRange",
+              "queryType": 0,
+              "resourceType": "microsoft.operationalinsights/workspaces",
+              "visualization": "table",
+              "noDataMessage": "No matching activity in the selected time range.",
+              "gridSettings": {
+                "filter": true,
+                "rowLimit": 500
+              }
+            },
+            "name": "query-86"
           }
         ]
       },
@@ -1701,7 +1891,7 @@
             "content": {
               "json": "### Microsoft Teams threats\nThreat actors now open with Teams as often as with mail: external chats and calls posing as IT support (often after mail bombing), malicious links in chats, and in 2026 AI-generated voice and video in calls. Defender for Office 365 now records Teams messages (`MessageEvents`), post-delivery ZAP and admin actions (`MessagePostDeliveryEvents`), URLs (`MessageUrlInfo`), Teams clicks (`UrlClickEvents`, workload Teams), call activity (`CallActivityEvents`) and deepfake detections (`SyntheticMediaDetectionEvents`, needs an approved detection engine). Tables you don't have yet return empty rather than erroring.\n\nExternal callers are identified by account type (consumer, PSTN, Azure Communication Services, unauthenticated) or a tenant different from the recipient's, never by display name.\n\n**Custom detections:** `MDO-16a`, `MDO-16b`, `MDO-16c`.\n\nReferences: [What's new in Defender for Office 365](https://learn.microsoft.com/en-us/defender-office-365/defender-for-office-365-whats-new), [CallActivityEvents](https://learn.microsoft.com/en-us/defender-xdr/advanced-hunting-callactivityevents-table), [SyntheticMediaDetectionEvents](https://learn.microsoft.com/en-us/defender-xdr/advanced-hunting-synthetic-media-detection-events), [Cross-tenant help-desk impersonation](https://www.microsoft.com/en-us/security/blog/2026/04/18/crosstenant-helpdesk-impersonation-data-exfiltration-human-operated-intrusion-playbook/)"
             },
-            "name": "text-75"
+            "name": "text-87"
           },
           {
             "type": 3,
@@ -1740,7 +1930,7 @@
                 "showBorder": true
               }
             },
-            "name": "query-76"
+            "name": "query-88"
           },
           {
             "type": 3,
@@ -1755,7 +1945,7 @@
               "visualization": "timechart",
               "noDataMessage": "No matching activity in the selected time range."
             },
-            "name": "query-77",
+            "name": "query-89",
             "customWidth": "50"
           },
           {
@@ -1771,7 +1961,7 @@
               "visualization": "barchart",
               "noDataMessage": "No matching activity in the selected time range."
             },
-            "name": "query-78",
+            "name": "query-90",
             "customWidth": "50"
           },
           {
@@ -1791,7 +1981,7 @@
                 "rowLimit": 500
               }
             },
-            "name": "query-79"
+            "name": "query-91"
           },
           {
             "type": 3,
@@ -1810,7 +2000,7 @@
                 "rowLimit": 500
               }
             },
-            "name": "query-80"
+            "name": "query-92"
           },
           {
             "type": 3,
@@ -1829,7 +2019,7 @@
                 "rowLimit": 500
               }
             },
-            "name": "query-81"
+            "name": "query-93"
           },
           {
             "type": 3,
@@ -1848,7 +2038,7 @@
                 "rowLimit": 500
               }
             },
-            "name": "query-82"
+            "name": "query-94"
           },
           {
             "type": 3,
@@ -1867,7 +2057,7 @@
                 "rowLimit": 500
               }
             },
-            "name": "query-83",
+            "name": "query-95",
             "customWidth": "50"
           },
           {
@@ -1887,7 +2077,7 @@
                 "rowLimit": 500
               }
             },
-            "name": "query-84",
+            "name": "query-96",
             "customWidth": "50"
           },
           {
@@ -1907,7 +2097,7 @@
                 "rowLimit": 500
               }
             },
-            "name": "query-85"
+            "name": "query-97"
           },
           {
             "type": 3,
@@ -1926,7 +2116,26 @@
                 "rowLimit": 500
               }
             },
-            "name": "query-86"
+            "name": "query-98"
+          },
+          {
+            "type": 3,
+            "content": {
+              "version": "KqlItem/1.0",
+              "query": "// User reporting now covers Teams calls and meetings as well as chats. Microsoft has not yet documented a hunting table for these reports,\n// so this panel searches the audit stream and call activity for report or submission events and returns nothing if none are logged.\nunion isfuzzy=true\n    (CloudAppEvents\n    | where TimeGenerated {TimeRange}\n    | where Application has \"Teams\" and ActionType matches regex @\"(?i)report|submission\"\n    | project TimeGenerated, Source = \"CloudAppEvents\", ActionType, Reporter = tostring(RawEventData.UserId), Detail = tostring(RawEventData.ObjectId), IPAddress),\n    (CallActivityEvents\n    | where TimeGenerated {TimeRange}\n    | where ActivityType matches regex @\"(?i)report\"\n    | project TimeGenerated, Source = \"CallActivityEvents\", ActionType = ActivityType, Reporter = ActivityInitiatorUpn, Detail = strcat(CallId, \" \", ActivityDetail), IPAddress = \"\"),\n    (datatable(TimeGenerated: datetime, Source: string, ActionType: string, Reporter: string, Detail: string, IPAddress: string)[])\n| order by TimeGenerated desc",
+              "size": 0,
+              "title": "Teams user reports: messages, calls and meetings (best effort)",
+              "timeContextFromParameter": "TimeRange",
+              "queryType": 0,
+              "resourceType": "microsoft.operationalinsights/workspaces",
+              "visualization": "table",
+              "noDataMessage": "No matching activity in the selected time range.",
+              "gridSettings": {
+                "filter": true,
+                "rowLimit": 500
+              }
+            },
+            "name": "query-99"
           }
         ]
       },
@@ -1948,7 +2157,7 @@
             "content": {
               "json": "### Allow-list overrides\nMicrosoft's Q3 2026 email threat report found a large share of delivered phishing got through because of tenant or user allow rules (transport rules that skip filtering, allowed sender or domain lists, Tenant Allow/Block List entries), often spoofing business services such as DocuSign or Adobe. These queries show threats that Defender detected but delivered anyway because of an override, excluding the phishing simulation and SecOps mailbox policies.\n\n**Custom detection:** `MDO-17`.\n\nReferences: [Email threat landscape Q3 2026](https://www.microsoft.com/en-us/security/blog/2026/11/05/email-threat-landscape-q3-2026-trends-and-insights/)"
             },
-            "name": "text-87"
+            "name": "text-100"
           },
           {
             "type": 3,
@@ -1967,7 +2176,7 @@
                 "rowLimit": 500
               }
             },
-            "name": "query-88",
+            "name": "query-101",
             "customWidth": "50"
           },
           {
@@ -1983,7 +2192,7 @@
               "visualization": "timechart",
               "noDataMessage": "No matching activity in the selected time range."
             },
-            "name": "query-89",
+            "name": "query-102",
             "customWidth": "50"
           },
           {
@@ -2003,7 +2212,7 @@
                 "rowLimit": 500
               }
             },
-            "name": "query-90"
+            "name": "query-103"
           },
           {
             "type": 3,
@@ -2022,7 +2231,7 @@
                 "rowLimit": 500
               }
             },
-            "name": "query-91"
+            "name": "query-104"
           },
           {
             "type": 3,
@@ -2041,7 +2250,33 @@
                 "rowLimit": 500
               }
             },
-            "name": "query-92"
+            "name": "query-105"
+          },
+          {
+            "type": 1,
+            "content": {
+              "json": "#### Block entries, including Teams\nSince early 2026, blocking a Teams sender or domain from the Defender portal or a Teams submission also writes a Tenant Allow/Block List entry. A burst of new blocks usually means an active campaign; removed blocks deserve a second look. `TeamsRelated` is a best-effort flag from the entry parameters."
+            },
+            "name": "text-106"
+          },
+          {
+            "type": 3,
+            "content": {
+              "version": "KqlItem/1.0",
+              "query": "CloudAppEvents\n| where TimeGenerated {TimeRange}\n| where ActionType in (\"New-TenantAllowBlockListItems\", \"Set-TenantAllowBlockListItems\", \"Remove-TenantAllowBlockListItems\")\n| extend P = tostring(RawEventData.Parameters)\n| where P has \"Block\" or ActionType == \"Remove-TenantAllowBlockListItems\"\n| extend TeamsRelated = P has \"Teams\"\n| project TimeGenerated, Actor = tostring(RawEventData.UserId), ActionType, TeamsRelated, Parameters = P, IPAddress\n| order by TimeGenerated desc",
+              "size": 0,
+              "title": "Tenant Allow/Block List block entries created, changed or removed",
+              "timeContextFromParameter": "TimeRange",
+              "queryType": 0,
+              "resourceType": "microsoft.operationalinsights/workspaces",
+              "visualization": "table",
+              "noDataMessage": "No matching activity in the selected time range.",
+              "gridSettings": {
+                "filter": true,
+                "rowLimit": 500
+              }
+            },
+            "name": "query-107"
           }
         ]
       },
