@@ -4,13 +4,16 @@
 // register MFA and read mail within minutes. Hits when an IP fails sign-ins for 10+ users or 30+
 // times in 10 minutes, a user then signs in successfully from that IP, and 2+ different takeover
 // actions follow within 15 minutes. Score = distinct actions, +2 when the IP is a published
-// ARTEX/WISP indicator or the sign-in used a known tool user agent. Keep the IOC list current
+// ARTEX/WISP indicator or the sign-in used a known tool user agent, +2 when a rule, app or credential
+// name carries an ARTEX-style intent ID ("zz" + 3-6 digits, for example zz9911probe or zz11965_perm;
+// Microsoft Threat Intelligence, December 2026). Keep the IOC list current
 // from your threat-intelligence feed.
 // Frequency: every 1 hour (4 hour lookback). Requires EntraIdSignInEvents (Entra ID P2) and
 // Entra ID / Exchange audit events in CloudAppEvents.
 let lookback = 4h;
 let actionWindow = 15m;
 let toolUserAgents = dynamic(["artex-enrich/", "norma/"]);
+let intentIdPattern = @"(?i)(?:^|[^a-z0-9])(zz\d{3,6}[a-z0-9_]*)";
 let iocIPs = datatable(IPAddress: string, Hint: string)[
     "91.92.240.238", "MSTIC IOC: ARTEX infrastructure", "85.11.168.45", "MSTIC IOC: ARTEX infrastructure",
     "178.16.54.129", "MSTIC IOC: ARTEX infrastructure", "31.77.229.35", "MSTIC IOC: ARTEX infrastructure",
@@ -45,18 +48,20 @@ let actions = CloudAppEvents
         AT == "MailItemsAccessed", "Mail access",
         "")
     | where isnotempty(Action)
-    | project ActTime = Timestamp, ReportId, AccountObjectId, Action, Detail = strcat(ActionType, " ", ObjectName);
+    | project ActTime = Timestamp, ReportId, AccountObjectId, Action, Detail = strcat(ActionType, " ", ObjectName),
+        IntentName = extract(intentIdPattern, 1, tostring(RawEventData));
 logins
 | join kind=inner actions on AccountObjectId
 | where ActTime between (LoginTime .. (LoginTime + actionWindow))
-| summarize arg_max(ActTime, ReportId), FirstAction = min(ActTime), Actions = make_set(Action), Details = make_set(Detail, 10), Steps = dcount(Action)
+| summarize arg_max(ActTime, ReportId), FirstAction = min(ActTime), Actions = make_set(Action), Details = make_set(Detail, 10), Steps = dcount(Action),
+    IntentNames = make_set_if(IntentName, isnotempty(IntentName), 5)
     by AccountObjectId, AccountUpn, IPAddress, Country, UserAgent, LoginTime, BurstStart, FailedUsers, Failures
 | where Steps >= 2
 | join kind=leftouter iocIPs on IPAddress
 | extend ToolUserAgent = UserAgent has_any (toolUserAgents)
-| extend Score = Steps + 2 * toint(isnotempty(Hint) or ToolUserAgent),
+| extend Score = Steps + 2 * toint(isnotempty(Hint) or ToolUserAgent) + 2 * toint(array_length(IntentNames) > 0),
     MinutesBurstToLogin = datetime_diff('minute', LoginTime, BurstStart),
     MinutesLoginToLastAction = datetime_diff('minute', ActTime, LoginTime)
 | project Timestamp = ActTime, ReportId, AccountUpn, AccountObjectId, IPAddress, Country, Score, Steps, Actions, Hint,
-    ToolUserAgent, UserAgent, FailedUsers, Failures, BurstStart, LoginTime, FirstAction, MinutesBurstToLogin,
+    ToolUserAgent, IntentNames, UserAgent, FailedUsers, Failures, BurstStart, LoginTime, FirstAction, MinutesBurstToLogin,
     MinutesLoginToLastAction, Details

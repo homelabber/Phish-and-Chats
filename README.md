@@ -18,7 +18,7 @@ Detections are built as **custom detections** rather than Sentinel scheduled ana
 | 02 | Email bombing, then external Teams chat or call, or remote-tool launch | Storm-1811, Storm-2410, Black Basta, 2026 help-desk impersonation | ✅ | `MDO-02a` Teams (High), `MDO-02b` RMM tool (High) | T1566.004, T1219, T1667 |
 | 03 | QR code phishing (quishing) | Tycoon2FA, Rockstar 2FA kits | ✅ | `MDO-03` (Medium) | T1566.002 |
 | 04 | Direct Send / internal-domain spoofing | Voicemail and HR-lure campaigns | ✅ | `MDO-04` (Medium) | T1656, T1566 |
-| 05 | HTML / SVG smuggling attachments | SVG phishing, HTML-smuggled loaders | ✅ | `MDO-05` (Medium) | T1027.006, T1566.001 |
+| 05 | HTML / SVG smuggling attachments, plus preview-pane attachment types from first-time senders (patch-gap hunting) | SVG phishing, HTML-smuggled loaders, preview-pane exploits | ✅ | `MDO-05` (Medium) | T1027.006, T1566.001 |
 | 06 | AiTM phishing click, then sign-in from a new IP | Storm-1167, Tycoon2FA, EvilProxy | ✅ | `MDO-06` (High) | T1557, T1539, T1566.002 |
 | 07 | Device code phishing | Storm-2372 | ✅ | `MDO-07` (High) | T1528, T1566.002 |
 | 08 | BEC / user, domain, and brand impersonation, plus **Microsoft 365 service-health / outage lures** | BEC groups (for example Storm-1152 infrastructure), high-volume outage-lure campaigns | ✅ | `MDO-08` (Medium), `MDO-26` outage lure (Medium) | T1656, T1566, T1566.002 |
@@ -51,12 +51,15 @@ Single events such as a new inbox rule are noisy. The same event shortly after a
 | S9 | Help-desk style password reset or MFA change -> sign-in from a country not seen in the prior 30 days | 24h | Workbook only |
 | S10 | External Teams chat or call -> remote-access tool -> silent MSI install, Node.js loader from AppData, or EdgeUpdate-named Run key / Startup persistence on the same device | 4h + 4h | `MDO-S10` |
 | S11 | Deepfake detected in a Teams call -> a participant has a risky sign-in, MFA or password change, new inbox rule, or sends finance mail externally | 24h | Workbook only |
-| S12 | Password-spray burst from an IP (10+ users or 30+ failures in 10 minutes) -> successful sign-in from that IP -> 2+ takeover actions (inbox rule, app credential or role, consent, MFA registration, mail access) within 15 minutes. Scored higher for published ARTEX/WISP indicators or tool user agents | 1h + 15m | `MDO-24` |
+| S12 | Password-spray burst from an IP (10+ users or 30+ failures in 10 minutes) -> successful sign-in from that IP -> 2+ takeover actions (inbox rule, app credential or role, consent, MFA registration, mail access) within 15 minutes. Scored higher for published ARTEX/WISP indicators, tool user agents, or ARTEX-style intent-ID names (`zz9911probe`, `zz11965_perm`) | 1h + 15m | `MDO-24` |
 
 A "Users hit by more than one sequence" table ranks users who show several chains. A "Threat-actor infrastructure and tool user agents seen in sign-ins" panel lists sign-ins from Entra ID Protection's nation-state IP detections, scripted or tool user agents, and a small seeded ARTEX/WISP indicator list. Keep that list current from your threat-intelligence feed. S12 exists because ARTEX-style agentic tooling does in minutes what used to take hours, so the chain window is minutes, not days.
 
-### Outage lures, prompt injection and remediation approvers (tabs 08, 11 and 14)
+ARTEX-style frameworks also leak an incrementing **intent ID** into the names of things they create: `zz` plus 3-6 digits, often followed by the task (`zz9911probe`, `zz11965_perm`). An "ARTEX-style intent-ID names" panel searches Entra ID audit and cloud app activity for these names for any user, with or without a spray. A hit is rare and worth a look, but a name alone doesn't prove an agentic framework was involved.
 
+### Outage lures, prompt injection, preview-pane attachments and remediation approvers (tabs 05, 08, 11 and 14)
+
+- **Tab 05** adds patch-gap hunting for the December 2026 preview-pane fixes in PowerPoint, Visio, Outlook and Windows text shaping. It lists PowerPoint, Visio, RTF and attached-message files delivered from external senders not seen in the previous 30 days, so you know whom to check while patches roll out. It's workbook-only because most hits are legitimate. If you run **on-premises Exchange SE**, also confirm the Exchange Emergency Mitigation Service applied the mitigation for the exploited OWA flaw [CVE-2026-145693](https://techcommunity.microsoft.com/blog/exchange/addressing-the-exchange-server-december-2026-vulnerability-cve-2026-145693/4579588). Exchange Online isn't affected.
 - **Tab 08** adds a scored view of Microsoft 365 service-health and outage lures: fake Microsoft senders, outage subjects, links to non-Microsoft domains, and SendGrid-only sending. `MDO-26` alerts on delivered ones.
 - **Tab 11** shows who approved manual remediations, and which ones failed, using the `ApproverUpn` column when your tenant records it.
 - **Tab 14** shows mail MDO flagged as **prompt injection**, which hides instructions for AI assistants in message content. It lists prompt-injection mail that was delivered with no successful removal. `MDO-25` alerts when it is still in the inbox.
@@ -276,6 +279,9 @@ This is community content provided as-is, without warranty. Test the queries in 
 - [What defenders need to know about ARTEX, the agentic AI framework threat actors abuse](https://www.microsoft.com/en-us/security/blog/2026/11/25/what-defenders-need-to-know-artex-agentic-ai-framework-threat-actors-abuse/)
 - [ARTEX abuse expands as cybercriminals target the financial sector](https://www.microsoft.com/en-us/security/blog/2026/11/06/artex-abuse-expands-as-cybercriminals-target-financial-sector/)
 - [High-volume phishing campaign uses Microsoft 365 outage lures](https://www.microsoft.com/en-us/security/blog/2026/11/16/high-volume-phishing-campaign-uses-microsoft-365-outage-lures-target-multiple-industry-sectors-2/)
+- [Beyond patching: protecting your business against AI-enabled attacks like ARTEX](https://www.microsoft.com/en-us/security/blog/2026/12/11/beyond-patching-protecting-your-business-against-ai-enabled-attacks-like-artex/)
+- [Agentic offensive framework used in software supply chain attack affecting hundreds](https://www.microsoft.com/en-us/security/blog/2026/12/14/agentic-offensive-framework-used-software-supply-chain-attack-affecting-hundreds/)
+- [Addressing the Exchange Server December 2026 vulnerability CVE-2026-145693](https://techcommunity.microsoft.com/blog/exchange/addressing-the-exchange-server-december-2026-vulnerability-cve-2026-145693/4579588)
 - [What's new in Defender for Office 365](https://learn.microsoft.com/en-us/defender-office-365/defender-for-office-365-whats-new)
 - [CallActivityEvents table](https://learn.microsoft.com/en-us/defender-xdr/advanced-hunting-callactivityevents-table)
 - [SyntheticMediaDetectionEvents table](https://learn.microsoft.com/en-us/defender-xdr/advanced-hunting-synthetic-media-detection-events)

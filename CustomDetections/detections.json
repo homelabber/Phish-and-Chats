@@ -331,7 +331,7 @@
     "id": "mdo-24-machine-speed-takeover",
     "queryFile": "Queries/24-MachineSpeedTakeover.kql",
     "displayName": "MDO-24 Password spray, login, then machine-speed takeover",
-    "description": "An IP sprayed passwords (10+ users or 30+ failures in 10 minutes), a user then signed in successfully from it, and two or more different takeover actions (inbox rule, app credential, role assignment, OAuth consent, MFA registration, mail access) followed within 15 minutes. This tempo matches AI-driven intrusion kits such as ARTEX. Score rises for published ARTEX/WISP indicators or a known tool user agent.",
+    "description": "An IP sprayed passwords (10+ users or 30+ failures in 10 minutes), a user then signed in successfully from it, and two or more different takeover actions (inbox rule, app credential, role assignment, OAuth consent, MFA registration, mail access) followed within 15 minutes. This tempo matches AI-driven intrusion kits such as ARTEX. Score rises for published ARTEX/WISP indicators, a known tool user agent, or an ARTEX-style intent-ID name (zz plus 3-6 digits, such as zz9911probe) on a rule, app or credential.",
     "severity": "high",
     "frequency": "PT1H",
     "recommendedActions": "Revoke the user's sessions and reset the password, remove any new inbox rules, app credentials, role assignments, consents and MFA methods, block the source IP, and check other users who failed sign-ins from the same IP.",
